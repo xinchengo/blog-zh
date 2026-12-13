@@ -5,6 +5,7 @@ site/
 .DS_Store
 
 .venv/
+.cloudflare
 
 # Playground folder
 /docs/playground/
