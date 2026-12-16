@@ -36,6 +36,7 @@ const blog = defineCollection({
       language: z.string().optional(),
       draft: z.boolean().default(false),
       pin: z.boolean().optional(),
+      randomCover: z.boolean().default(true),
       // Special fields
       comment: z.boolean().default(true)
     })

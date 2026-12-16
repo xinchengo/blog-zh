@@ -88,5 +88,55 @@ const {
         }
       }
     </style>
+
+    <script>
+      function initRandomCovers() {
+        const images = document.querySelectorAll<HTMLImageElement>('img[data-random-cover]')
+        images.forEach((img) => {
+          if (img.dataset.randomCoverInitialized === 'true') return
+          img.dataset.randomCoverInitialized = 'true'
+
+          let apiUrls: string[] = []
+          try {
+            apiUrls = JSON.parse(img.dataset.apiUrls || '[]')
+          } catch {}
+
+          let nextIndex = 1
+          const fallback = img.dataset.fallback || ''
+
+          const applyFallback = () => {
+            if (img.dataset.coverFailed === 'true') return
+            img.dataset.coverFailed = 'true'
+            if (fallback) {
+              img.removeAttribute('data-random-cover')
+              img.src = fallback
+            } else {
+              img.style.display = 'none'
+            }
+          }
+
+          const onError = () => {
+            if (nextIndex < apiUrls.length) {
+              img.src = apiUrls[nextIndex++]
+            } else {
+              applyFallback()
+            }
+          }
+
+          if (img.complete) {
+            if (img.naturalWidth === 0) onError()
+          } else {
+            img.addEventListener('error', onError)
+          }
+        })
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initRandomCovers)
+      } else {
+        initRandomCovers()
+      }
+      document.addEventListener('astro:page-load', initRandomCovers)
+    </script>
   </body>
 </html>

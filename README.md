@@ -36,6 +36,7 @@ pnpm pure new -f "文章标题"
 ## 目录
 
 - `src/content/blog/<slug>/index.md`：博客文章
+- 文章默认使用 `https://t.alcy.cc/fj` 随机封面图；在 frontmatter 写 `randomCover: false` 可关闭，写 `heroImage` 则使用固定封面
 - 提示框和折叠块使用 remark-directive：
 
 ```md
