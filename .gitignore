@@ -38,3 +38,8 @@ bunfig.toml
 
 # Cloudflare cache
 .cloudflare/
+
+# Wrangler
+.wrangler/
+.dev.vars
+.dev.vars.*
