@@ -1,0 +1,1241 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://blog.lixinchen.com/2025/12/29/%E5%BC%BA%E5%8C%96%E5%AD%A6%E4%B9%A0%E8%AE%B0/">
+      
+      
+        <link rel="prev" href="../../23/%E6%94%AF%E6%8C%81%E5%90%91%E9%87%8F%E6%9C%BA%E5%86%B3%E7%AD%96%E6%A0%91%E4%B8%8E%E9%9B%86%E6%88%90%E5%AD%A6%E4%B9%A0/">
+      
+      
+        <link rel="next" href="../../../../2026/01/18/agentic-ai-%E4%B9%8B%E5%88%9D%E6%8E%A2/">
+      
+      
+        
+      
+      
+      
+      
+        
+        
+        
+          <link rel="icon" href="../../../../assets/images/favicon.png">
+        
+      
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-materialx-10.2.3">
+    
+    
+      
+        <title>强化学习记 - xinchengo 的博客</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../assets/stylesheets/main.de7f2082.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../assets/stylesheets/palette.a45159b5.min.css">
+      
+    
+    
+
+    
+
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../../assets/external/fonts.googleapis.com/css.49ea35f2.css">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" data-mx-topbar="glass">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="toc" type="checkbox" id="__toc" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <label class="md-overlay" for="__toc"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#强化学习记" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../../.." title="xinchengo 的博客" class="md-header__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            xinchengo 的博客
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              强化学习记
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0">
+        <div class="md-search-result md-search-result--pagefind" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../.." title="xinchengo 的博客" class="md-nav__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    xinchengo 的博客
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list">
+    
+      
+      
+  
+  
+    
+  
+  
+    
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      <a href="../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关于我
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../toc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    目录
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    归档
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    归档
+  
+
+          </label>
+          <ul class="md-nav__list">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2025/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc">
+      
+        <li class="md-nav__item">
+  <a href="#题记" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        题记
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Genres-of-RL" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Genres of RL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#RL-Basics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RL Basics
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="RL Basics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Markov-Decision-Process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Markov Decision Process
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Bellman-Operators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bellman Operators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Intro-to-Value-Based-Methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intro to Value-Based Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Intro to Value-Based Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Q-learning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Q-learning
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#SARSA" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SARSA
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Intro-to-Policy-Based-Methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intro to Policy-Based Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Intro to Policy-Based Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Actor-Critic-AC" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Actor-Critic (AC)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Advantage-Actor-Critic-A2C" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Advantage Actor-Critic (A2C)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#A3C" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A3C
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Constrained-RL" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Constrained RL
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Constrained RL">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Maximum-Entropy-RL" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maximum-Entropy RL
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Maximum-Entropy RL">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Entropy-Regularization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Entropy Regularization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Legendre-Fenchel-Duality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legendre-Fenchel Duality
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Soft-Value-Based-Methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Soft Value-Based Methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#RL-with-KL-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RL with KL-constraints
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="../../../.." class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+                  <span class="md-ellipsis">
+                    回到主页
+                  </span>
+                </a>
+              </div>
+            </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">
+                    元数据
+                  </span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg>
+                        <time datetime="2025-12-29 00:00:00+00:00" class="md-ellipsis">2025年12月29日</time>
+                      </div>
+                    </li>
+                    
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15 13h1.5v2.82l2.44 1.41-.75 1.3L15 16.69zm4-5H5v11h4.67c-.43-.91-.67-1.93-.67-3a7 7 0 0 1 7-7c1.07 0 2.09.24 3 .67zM5 21a2 2 0 0 1-2-2V5c0-1.11.89-2 2-2h1V1h2v2h8V1h2v2h1a2 2 0 0 1 2 2v6.1c1.24 1.26 2 2.99 2 4.9a7 7 0 0 1-7 7c-1.91 0-3.64-.76-4.9-2zm11-9.85A4.85 4.85 0 0 0 11.15 16c0 2.68 2.17 4.85 4.85 4.85A4.85 4.85 0 0 0 20.85 16c0-2.68-2.17-4.85-4.85-4.85"/></svg>
+                          <time datetime="2026-01-19 00:00:00+00:00" class="md-ellipsis">2026年1月19日</time>
+                        </div>
+                      </li>
+                    
+                    
+                    
+                      
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
+                          <span class="md-ellipsis">
+                            
+                              阅读时长 6 分钟
+                            
+                          </span>
+                        </div>
+                      </li>
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+            
+          </nav>
+          
+        </div>
+      </div>
+    </div>
+    
+    
+    <article class="md-content__inner md-typeset" data-pagefind-body>
+      
+        
+  
+  
+
+
+<h1 id="强化学习记">强化学习记</h1>
+<h2 id="题记">题记</h2>
+<p>强化学习是人工智能领域一个不能绕开的话题。今天趁着<a href="https://github.com/ChangshuoShen/USTC-AI3002-25fall">《人工智能与机器学习基础》</a>课上讲到强化学习，我在博客上打开这篇文章，等着以后再行扩充。</p>
+<p>今年《人工智能与机器学习基础》课程的大作业的主题正好也是强化学习，我觉得能趁这一次大作业把强化学习的原理弄懂也是一件很不错的事情。</p>
+<!-- more -->
+
+<div class="admonition info">
+<p class="admonition-title">关于该文章的完成程度与事实性错误</p>
+<p>该文章中的 SARSA 算法部分事实上应为 TD(0) 算法，可能还会存在一些其他的事实性错误，请谨慎阅读。</p>
+<p>由于强化学习实验已截止，本文档的更新可能告一段落。</p>
+</div>
+<div class="admonition info">
+<p class="admonition-title">Further improvement</p>
+<p>I have <a href="https://chatgpt.com/share/696e3856-f39c-8001-9dc4-dfc2e67a8d41">discussed</a> this blog with ChatGPT and it listed several areas for improvement, this serves as the guideline of improving this article.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">About the use of AI in this article</p>
+<p>The contents, although not directly copied from, are largely based on my conversations with <a href="https://chatgpt.com">ChatGPT</a>, with the conversation links listed below:</p>
+<p><a href="https://chatgpt.com/share/696e3915-cfd0-8001-821d-9cefd058b3de">C1</a>, <a href="https://chatgpt.com/share/696e3938-9360-8001-bb76-ed3c2cafa014">Br1</a>, <a href="https://chatgpt.com/share/696e3953-d4ec-8001-85ba-4688aec208dc">Br2</a>, <a href="https://chatgpt.com/share/696e3967-d824-8001-bf87-f63b7ac9a210">Br3</a></p>
+</div>
+<p>Some resources:</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2412.05265"><em>Reinforcement Learning - An Overview</em> By Kevin Murphy</a></li>
+</ul>
+<h2 id="Genres-of-RL">Genres of RL</h2>
+<p>What is Reinforcement Learning?</p>
+<ul>
+<li>Inspired from <a href="https://en.wikipedia.org/wiki/Law_of_effect">Law of Effect</a>, a psychological principle in <a href="https://en.wikipedia.org/wiki/Behaviorism">behavioral conditioning</a> which states that "responses that produce a satisfying effect in a particular situation become more likely to occur again in that situation"<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup>—the idea of <strong>reinforcement</strong></li>
+<li>Core components: Agent, Actions, Rewards, Environment, Feedback</li>
+</ul>
+<p><img alt="the Reinforcement Learning agent-environment loop" src="https://encrypted-tbn1.gstatic.com/licensed-image?q=tbn:ANd9GcQt6ZDqshsL1g9L3twYY1HVHsqtG8vRZveD6T03CNdv-mdHays54OekE1bbl4LTZPRTjTgie_Qqd5ae0YJ8JzB8i83a6t7X86WY0nZg0pvW2bCW7t8"></p>
+<p>Different axes on the types of RL:</p>
+<ul>
+<li>Value-Based <span class="arithmatex">\(\leftrightarrow\)</span> Policy-Based (<span class="arithmatex">\(\leftrightarrow\)</span> Actor-Critic)</li>
+<li>Model-Based <span class="arithmatex">\(\leftrightarrow\)</span> Model-Free</li>
+<li>On-Policy <span class="arithmatex">\(\leftrightarrow\)</span> Off-Policy</li>
+</ul>
+<p>They are characterized by their different parametrization and optimization techniques.</p>
+<p>In mainstream RL, the environment is often described as an MDP (rather than POMDP due to its complexity; therefore, in these methods, the problem can be defined as:</p>
+<blockquote>
+<p>Given an MDP, find a <strong>policy</strong> that maximizes <strong>cumulative reward</strong>.</p>
+</blockquote>
+<h2 id="RL-Basics">RL Basics</h2>
+<h3 id="Markov-Decision-Process">Markov Decision Process</h3>
+<div class="arithmatex">\[
+(\mathcal S, \mathcal A,P,r,\gamma)
+\]</div>
+<p><strong>Monte-Carlo Learning</strong> employs a direct Robbins-Monro approximation on the value function.</p>
+<h3 id="Bellman-Operators">Bellman Operators</h3>
+<p>Bellman Expectation Operators:</p>
+<div class="arithmatex">\[
+\begin{gather}
+(\mathcal T^\pi V)(s)=\mathbb E_{a\sim\pi(\cdot\mid s)}[r(s,a)+\gamma\mathbb E_{s^\prime\sim P(\cdot|s,a)}V(s^\prime)]\\
+(\mathcal T^\pi Q)(s,a)=r(s,a) + \gamma \mathbb E_{s'\sim P(\cdot|s,a)}
+\mathbb E_{a'\sim\pi(\cdot|s')} Q(s',a')
+\end{gather}
+\]</div>
+<p>Bellman Optimality Operators:</p>
+<div class="arithmatex">\[
+\begin{gather}
+(\mathcal T^* V)(s)
+=
+\max_{a\in\mathcal A}\left[
+r(s,a) + \gamma \mathbb E_{s'\sim P(\cdot|s,a)} V(s')\right]\\
+(\mathcal T^* Q)(s,a)
+=
+r(s,a) + \gamma \mathbb E_{s'\sim P(\cdot|s,a)}
+\max_{a'} Q(s',a')
+\end{gather}
+\]</div>
+<p>For <span class="arithmatex">\(\gamma \in (0, 1)\)</span> these properties hold:</p>
+<ul>
+<li><span class="arithmatex">\(\mathcal T^{\pi}\)</span> and <span class="arithmatex">\(\mathcal T^{\ast}\)</span> are <span class="arithmatex">\(\gamma\)</span><strong>-contractions</strong><sup id="fnref:2"><a class="footnote-ref" href="#fn:2">2</a></sup> in <span class="arithmatex">\(\|\cdot\|_\infty\)</span></li>
+<li>Each has a unique <strong>fixed point</strong>: <span class="arithmatex">\(V^{\pi}=\mathcal T^{\pi} V^{\pi}, \quad V^{\ast}=\mathcal T^{\ast} V^{\ast}\)</span>, derived with <a href="https://en.wikipedia.org/wiki/Banach_fixed-point_theorem">Banach fixed-point theorem</a></li>
+</ul>
+<h3 id="Intro-to-Value-Based-Methods">Intro to Value-Based Methods</h3>
+<p>The optimal value satisfies:</p>
+<div class="arithmatex">\[
+V^{\ast}=T^{\ast}V^{\ast}\quad\text{or}\quad Q^{\ast}=\mathcal T^{\ast}Q^{\ast}
+\]</div>
+<p>Since <span class="arithmatex">\(\mathcal T^\ast\)</span> is a <a href="https://en.wikipedia.org/wiki/Contraction_(operator_theory)">contraction</a>, the iteration process <span class="arithmatex">\(V_{k+1}=\mathcal T^{\ast}V_k\)</span> converges—<strong>value iteration</strong>, however, in model-free settings, the expectations under P are unavailable, motivating stochastic approximation.</p>
+<h4 id="Q-learning">Q-learning</h4>
+<p><a href="https://en.wikipedia.org/wiki/Stochastic_approximation#Robbins–Monro_algorithm">Robbins-Monro stochastic approximation</a> presented a methodology for solving a root finding problem, where the function is represented as an expected value. Assume that we have a function <span class="arithmatex">\(M(\theta)\)</span>, and a constant <span class="arithmatex">\(\alpha\)</span>, such that the equation <span class="arithmatex">\(M(\theta) = \alpha\)</span> has a unique root at <span class="arithmatex">\(\theta^\ast\)</span>. We can not directly observe the function <span class="arithmatex">\(M(\theta)\)</span> but instead obtain measurements of random variable <span class="arithmatex">\(N(\theta)\)</span> where <span class="arithmatex">\(\mathbb E[N(\theta)] = M(\theta)\)</span>. The structure of the algorithm goes as follows:<sup id="fnref:5"><a class="footnote-ref" href="#fn:5">5</a></sup></p>
+<div class="arithmatex">\[
+\theta_{n+1} \gets \theta_n-a_n(N(\theta_n)-\alpha)
+\]</div>
+<p>When <span class="arithmatex">\(\sum_{n=0}^\infty a_n=\infty\)</span> and <span class="arithmatex">\(\sum_{n=0}^\infty a_n^2\le \infty\)</span>, and <span class="arithmatex">\(N(\theta), M(\theta)\)</span> have good properties, <span class="arithmatex">\(\theta_n\)</span> is guaranteed to converge.</p>
+<p>When we employ <a href="https://en.wikipedia.org/wiki/Stochastic_approximation#Robbins–Monro_algorithm">Robbins-Monro stochastic approximation</a> on <span class="arithmatex">\(Q^\ast = \mathcal T^\ast Q^\ast\)</span>, obtaining:</p>
+<div class="arithmatex">\[
+Q_{t+1}(s_t,a_t)\gets Q_t(s_t,a_t)+\alpha_t\left[r + \gamma \max_{a^\prime}Q_t(s_{t+1},a^\prime)-Q_t(s_t,a_t)\right]
+\]</div>
+<p>This is the <strong>Q-learning</strong> algorithm.</p>
+<h4 id="SARSA">SARSA</h4>
+<p>Similarly, Robbins-Monro approximation can be employed on <span class="arithmatex">\(V^\pi = \mathcal T^\pi V^\pi\)</span>, resulting in <strong>SARSA</strong>:</p>
+<div class="arithmatex">\[
+V(s_t) \gets V(s_t)+\alpha\left[r_t+\gamma V(s_{t+1})-V(s_t)\right]
+\]</div>
+<h3 id="Intro-to-Policy-Based-Methods">Intro to Policy-Based Methods</h3>
+<p><strong>Policy iteration</strong> is a bit subtler than value iteration, it consists of two Bellman-based Steps</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\text{Policy evaluation:}\quad &amp; V^{\pi_k}=\mathcal T^{\pi_k}V^{\pi_k} \\
+\text{Policy improvement:}\quad &amp; \begin{aligned}\pi_{k+1}(s)&amp;=\arg\max_a \left[r(s,a)+\gamma\mathbb E_{s^\prime}V^{\pi_k}(s^\prime)\right]\\&amp;=\arg\max_a Q^{\pi_k}(s,a)\end{aligned}\\
+\implies\quad&amp;\mathcal T^{\pi_{k+1}}V^{\pi_k} = \mathcal T^{\ast}V^{\pi_k}
+\end{aligned}
+\]</div>
+<p>Policy-based methods can be divided into:</p>
+<ul>
+<li>Methods that mimic a <em>softened</em> or <em>approximate</em> policy iteration, such as Actor-Critic;</li>
+<li>Methods that directly optimize <span class="arithmatex">\(J(\theta)\)</span>, with policy gradient.</li>
+</ul>
+<p>They are often used in scenarios where the action space is large / continuous.</p>
+<p>When the policy is not derived from a explicitly-stored <span class="arithmatex">\(Q(s,a)\)</span> but instead parametrized by <span class="arithmatex">\(\theta\)</span>, the policy improvement step can be rewritten as:</p>
+<div class="arithmatex">\[
+\pi_{k+1}\approx\arg \max_{\pi \in \Pi_\theta}\mathbb E_{a\sim\pi}\left[Q^{\pi_k}(s,a)\right]
+\]</div>
+<p>for a fixed critic <span class="arithmatex">\(Q^{\pi_k}\)</span>:</p>
+<div class="arithmatex">\[
+J(\theta)=\mathbb E_{s\sim d^{\pi_k}}\mathbb E_{a\sim \pi_\theta(\cdot|s)}[Q^{\pi_k}(s, a)]
+\]</div>
+<p>The derivation of <span class="arithmatex">\(J\)</span> relies in the <em>state distribution</em> thus intractable, however, the <strong>Policy Gradient Theorem</strong><sup id="fnref:4"><a class="footnote-ref" href="#fn:4">4</a></sup> avoids differentiating the state distribution by exploiting the Markov structure of the trajectory distribution:</p>
+<div class="arithmatex">\[
+\nabla_\theta J(\theta)=\mathbb E[\nabla_\theta \log \pi_\theta(a|s) Q^{\pi_k}(s,a)]
+\]</div>
+<p>this provides a possible approximation of policy improvement. </p>
+<h4 id="Actor-Critic-AC">Actor-Critic (AC)</h4>
+<p><strong>Actor-Critic Methods</strong> can be interpreted as <strong>approximate policy iteration</strong></p>
+<ul>
+<li>Critic: Robbins-Monro on Bellman expectation operator</li>
+<li>Actor: Gradient ascent on <span class="arithmatex">\(J(\theta)\)</span></li>
+</ul>
+<h4 id="Advantage-Actor-Critic-A2C">Advantage Actor-Critic (A2C)</h4>
+<div class="arithmatex">\[
+\begin{gather}
+Q(s,a) \Rightarrow A(s,a)=Q(s,a)-V(s)\\
+\nabla_\theta J(\theta)=\mathbb E[\nabla_\theta \log \pi_\theta(a|s)A(s,a)]
+\end{gather}
+\]</div>
+<h4 id="A3C">A3C</h4>
+<h2 id="Constrained-RL">Constrained RL</h2>
+<h3 id="Maximum-Entropy-RL">Maximum-Entropy RL</h3>
+<h4 id="Entropy-Regularization">Entropy Regularization</h4>
+<p>Recall the objective in standard RL (overall reward with discount factor):</p>
+<div class="arithmatex">\[
+J(\pi)=\mathbb E_\pi\left[\sum_{t=0}^\infty \gamma^t r(s_t,a_t)\right]
+\]</div>
+<p>Introduce Entropy-regularized objective<sup id="fnref:3"><a class="footnote-ref" href="#fn:3">3</a></sup>:</p>
+<div class="arithmatex">\[
+\begin{gather}
+J_\alpha(\pi)=\left[\sum_{t=0}^\infty\gamma^t\left(r(s_t,a_t)+\alpha\mathcal H(\pi(\cdot|s_t))\right)\right]\\
+\text{with}\quad \mathcal H(\pi(\cdot|s)) = -\mathbb E_{a\sim \pi}\log \pi(a|s)
+\end{gather}
+\]</div>
+<p>With the entropy augmentation term, we can define the entropy-augmented value-functions and the Bellman expectation operator:</p>
+<div class="arithmatex">\[
+\begin{gather}
+V^{\pi}_\alpha(s)=\mathbb E_{\pi}\left[\sum_{t=0}^\infty\gamma^t(r(s_t,a_t)+\alpha\mathcal H(\pi(\cdot|s_t)))\middle|s_0=s\right] \\
+Q^{\pi}_\alpha(s,a)=r(s,a)+\gamma \mathbb E_{s^\prime}V_\alpha^\pi(s^\prime)\\
+(\mathcal T_\alpha^\pi V)(s)=\mathbb E_{a\sim\pi}[r(s,a)+\gamma \mathbb E_{s^\prime} V(s^\prime)-\alpha \log \pi(a|s)]
+\end{gather}
+\]</div>
+<h4 id="Legendre-Fenchel-Duality">Legendre-Fenchel Duality</h4>
+<p>The <strong>key part</strong> that clarified policy-based methods is <strong>entropy-regularized policy improvement</strong>, with the introduction of entropy, the optimum is unique and explicitly solvable with <a href="https://en.wikipedia.org/wiki/Lagrange_multiplier">Lagrange Multipliers</a>, in the form of a <a href="https://en.wikipedia.org/wiki/Softmax_function">Softmax function</a>:</p>
+<div class="arithmatex">\[
+\begin{gather}
+\pi_{k+1}=\arg \max_{\pi} \mathbb E_{a\sim\pi}[Q^{\pi_k}_\alpha(s,a) - \alpha \log \pi(a|s)] \\
+\sum_{a}\pi(a|s)=1,\quad\pi(a|s)\ge 0\\
+\quad
+\implies \mathcal L(\pi,\lambda)=\sum_a\pi(a|s) Q(s, a)-\alpha\sum_a\pi(a|s)\log \pi(a|s)+\lambda\left(\sum_a\pi(a|s)-1\right)\\
+{\partial \mathcal L\over \partial \pi(a|s)}=Q(s,a)-\alpha(\log\pi(a|s)+1)+\lambda =0\\
+\implies \pi(a|s) = \exp{Q(s, a)\over \alpha}\exp{\lambda-\alpha\over \alpha},\quad \text{with normalization}~\sum_a\pi(a|s)=1
+\\
+\implies \pi_{k+1}(a|s)={\exp\left({{1\over\alpha}Q^{\pi_k}_\alpha(s,a)}\right)\over\sum_{a^\prime}\left({{1\over\alpha}Q^{\pi_k}_\alpha(s,a^\prime)}\right)}
+\end{gather}
+\]</div>
+<p>(For simplicity, in these steps we follow the assumption of <em>discrete policy</em>)</p>
+<p>This defines the <strong>soft Bellman optimality operator</strong>:</p>
+<div class="arithmatex">\[
+\begin{gather}
+V(s) = \mathbb E_{a\sim \pi}[Q(s,a)-\alpha \log \pi(a|s)]\\
+\text{with the explicit policy:}\quad V^{\ast}(s)=\sum_a\pi^{\ast}(a|s)\Big[Q(s,a)-\alpha\log \pi^\ast(a|s)\Big]\\
+\text{with:}\quad \log \pi^{\ast}(a|s) = {Q(s, a)\over \alpha}-\log\sum_{a^\prime}\exp{Q(s, a^\prime)\over \alpha}\\
+\begin{aligned}
+\implies \quad V^{\ast}(s)&amp;=\sum_a\pi^{\ast}(a|s)\left[Q(s, a)-\alpha\left({Q(s, a)\over \alpha} - \log Z(s)\right)\right]\\
+&amp;=\alpha \log Z(s)\sum_{a}\pi^\ast(a|s)\\
+&amp;=\alpha\log Z(s)\\
+&amp;=\alpha \log \sum_a \exp{Q(s ,a)\over \alpha}
+\end{aligned}\\
+\implies\quad  \boxed{(\mathcal T^\ast_\alpha V)(s)=\alpha\log \sum_{a}\exp{r(s,a)+\gamma \mathbb E_{s^\prime}V(s^\prime)\over \alpha}}
+\end{gather}
+\]</div>
+<p>From a <em>variational</em> perspective, the entire derivation can be summarized as:</p>
+<div class="arithmatex">\[
+\max_{\pi}\mathbb E_{a\sim\pi}[Q(s, a) - \alpha \log \pi(a|s)] = \alpha\log \sum_{a}\exp{Q(s,a)\over \alpha}
+\]</div>
+<p>which is a <strong><a href="https://en.wikipedia.org/wiki/Convex_conjugate">Legendre-Fenchel duality</a></strong> between <em>entropy</em> and the <em>log-sum-exp</em> function.</p>
+<h4 id="Soft-Value-Based-Methods">Soft Value-Based Methods</h4>
+<p>When we solve the entropy-augmented Bellman optimality equation exactly as in <a href="#Intro-to-Value-Based-Methods">value based methods</a>:</p>
+<div class="arithmatex">\[
+\begin{gather}
+Q^\ast_\alpha=\mathcal T^{\ast}_\alpha Q^\ast_\alpha \\
+\pi^\ast(a|s) = {\exp(\frac1\alpha Q^\ast_\alpha(s,a))\over \int\exp(\frac1\alpha Q^\ast_\alpha(s,a^\prime))\mathrm d a^\prime}
+\end{gather}
+\]</div>
+<p>we obtain <strong>soft Q-learning</strong> algorithm, the derived policy is called the <strong>Boltzmann (a.k.a. Gibbs) policy</strong>. Recall Gibbs distribution in statistical mechanics:</p>
+<div class="arithmatex">\[
+p(x)=\frac1Ze^{-\frac{E(x)}{kT}}
+\]</div>
+<p>the following correspondence exist:</p>
+<table>
+<thead>
+<tr>
+<th>Statistical mechanics</th>
+<th>RL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Energy <span class="arithmatex">\(E(x)\)</span></td>
+<td><span class="arithmatex">\(-Q(s,a)\)</span></td>
+</tr>
+<tr>
+<td>Temperature <span class="arithmatex">\(T\)</span></td>
+<td><span class="arithmatex">\(\alpha\)</span></td>
+</tr>
+<tr>
+<td>Partition function <span class="arithmatex">\(Z\)</span></td>
+<td><span class="arithmatex">\(\sum_a \exp\frac Q a\)</span></td>
+</tr>
+</tbody>
+</table>
+<h3 id="RL-with-KL-constraints">RL with KL-constraints</h3>
+<div class="footnote">
+<hr />
+<ol>
+<li id="fn:1">
+<p>Wikipedia Article: <a href="https://en.wikipedia.org/wiki/Law_of_effect">Law of Effect</a>&#160;<a class="footnote-backref" href="#fnref:1" title="Jump back to footnote 1 in the text">&#8617;</a></p>
+</li>
+<li id="fn:2">
+<p>Berkeley Handout: <a href="https://people.eecs.berkeley.edu/~jiantao/2902021spring/scribe/EE290_Lecture_17.pdf">EE290 Lecture 17</a>&#160;<a class="footnote-backref" href="#fnref:2" title="Jump back to footnote 2 in the text">&#8617;</a></p>
+</li>
+<li id="fn:3">
+<p><a href="https://www.andrew.cmu.edu/course/10-403/slides/S19maxentRL.pdf">CMU Slide</a> on Entropy-regularized RL&#160;<a class="footnote-backref" href="#fnref:3" title="Jump back to footnote 3 in the text">&#8617;</a></p>
+</li>
+<li id="fn:4">
+<p><a href="https://papers.nips.cc/paper_files/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html">Sutton et al, NIPS 1999</a>&#160;<a class="footnote-backref" href="#fnref:4" title="Jump back to footnote 4 in the text">&#8617;</a></p>
+</li>
+<li id="fn:5">
+<p>Wikipedia Article: <a href="https://en.wikipedia.org/wiki/Stochastic_approximation#Robbins–Monro_algorithm">Robbins-Monro Algorithm</a>&#160;<a class="footnote-backref" href="#fnref:5" title="Jump back to footnote 5 in the text">&#8617;</a></p>
+</li>
+</ol>
+</div>
+
+
+
+
+
+
+
+  
+
+
+
+
+  
+
+
+
+  <h2 id="__comments">评论</h2>
+  <!-- Insert generated snippet here -->
+
+  <script src="https://giscus.app/client.js" data-repo="xinchengo/blog-zh" data-repo-id="R_kgDONynfkQ" data-category="Announcements" data-category-id="DIC_kwDONynfkc4CmhkQ" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" crossorigin="anonymous" async>
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme) 
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+          <div class="md-top" data-md-component="top" hidden>
+  <div class="md-top__center">
+    <button type="button" class="md-top__button md-top__button--main" data-md-action="top">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+      <span>回到页面顶部</span>
+    </button>
+    
+      
+      
+        
+      
+      <label class="md-top__button md-top__side md-top__side--nav" for="__drawer" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+      </label>
+    
+    
+      
+      
+      <label class="md-top__button md-top__side md-top__side--toc" for="__toc" >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+      </label>
+    
+  </div>
+</div>
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2024 - 2026 xinchengo
+    </div>
+  
+  
+    Made with
+    <a href="https://jaywhj.github.io/mkdocs-materialx/" target="_blank" rel="noopener">
+      MaterialX
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/xinchengo/" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="http://wpa.qq.com/msgrd?v=3&amp;uin=2773315798&amp;site=qq&amp;menu=yes" target="_blank" rel="noopener" title="wpa.qq.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M434.1 420.4c-11.5 1.4-44.9-52.7-44.9-52.7 0 31.3-16.1 72.2-51 101.8 16.8 5.2 54.8 19.2 45.8 34.4-7.3 12.3-125.5 7.9-159.6 4-34.1 3.8-152.3 8.3-159.6-4-9-15.2 28.9-29.2 45.8-34.4-34.9-29.5-51.1-70.4-51.1-101.8 0 0-33.3 54.1-44.9 52.7-5.4-.6-12.4-29.6 9.3-99.7 10.3-33 22-60.5 40.1-105.8C60.9 98 109.2-.1 224.3-.1 338-.1 387.5 96 384.6 214.9c18.1 45.2 29.9 72.9 40.1 105.8 21.8 70.1 14.7 99.1 9.3 99.7z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+          
+          
+        
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "code": null, "features": ["navigation.sections", "content.code.copy"], "search": {"options": {"baseUrl": "../../../..", "bundleUrl": "../../../../search/", "highlight": false, "searchOptions": {}}, "provider": "pagefind"}, "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "code.collapse": "\u6536\u8d77", "code.download": "\u4e0b\u8f7d", "code.expand": "\u5c55\u5f00\u5269\u4f59 # \u884c", "code.select": "\u5207\u6362\u884c\u9009\u62e9", "search.offline": "\u79bb\u7ebf\u641c\u7d22\u8bf7\u5207\u6362\u5230 Lunr", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../../../assets/javascripts/bundle.50eacf89.min.js"></script>
+      
+        <script src="../../../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg-nofont.js"></script>
+      
+        <script src="../../../../assets/document_dates/core/avatar.js"></script>
+      
+    
+  </body>
+</html>

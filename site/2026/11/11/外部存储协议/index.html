@@ -1,0 +1,1375 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://blog.lixinchen.com/2026/11/11/%E5%A4%96%E9%83%A8%E5%AD%98%E5%82%A8%E5%8D%8F%E8%AE%AE/">
+      
+      
+        <link rel="prev" href="../../../06/22/%E9%9A%8F%E6%9C%BA%E8%BF%87%E7%A8%8B%E8%AF%BE%E7%A8%8B%E6%80%BB%E5%A4%8D%E4%B9%A0/">
+      
+      
+        <link rel="next" href="../../../12/16/minecraft-fabric-%E5%BC%80%E5%8F%91%E5%B0%8F%E8%AE%B0/">
+      
+      
+        
+      
+      
+      
+      
+        
+        
+        
+          <link rel="icon" href="../../../../assets/images/favicon.png">
+        
+      
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-materialx-10.2.3">
+    
+    
+      
+        <title>外部存储协议 - xinchengo 的博客</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../assets/stylesheets/main.de7f2082.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../assets/stylesheets/palette.a45159b5.min.css">
+      
+    
+    
+
+    
+
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../../assets/external/fonts.googleapis.com/css.49ea35f2.css">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" data-mx-topbar="glass">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="toc" type="checkbox" id="__toc" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <label class="md-overlay" for="__toc"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#外部存储协议" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../../.." title="xinchengo 的博客" class="md-header__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            xinchengo 的博客
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              外部存储协议
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0">
+        <div class="md-search-result md-search-result--pagefind" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../.." title="xinchengo 的博客" class="md-nav__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    xinchengo 的博客
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list">
+    
+      
+      
+  
+  
+    
+  
+  
+    
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      <a href="../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关于我
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../toc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    目录
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    归档
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    归档
+  
+
+          </label>
+          <ul class="md-nav__list">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2025/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc">
+      
+        <li class="md-nav__item">
+  <a href="#Storage-command-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Storage command set
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Storage command set">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ATA" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ATA
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ATA">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Register-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Register model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Command-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Command process
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#SCSI" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SCSI
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="SCSI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#CDB-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDB model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#NVMe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NVMe
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="NVMe">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Queue-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Queue model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Commands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Commands
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Storage-in-Linux" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Storage in Linux
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Storage in Linux">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#iSCSI-Wireshark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iSCSI Wireshark
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="iSCSI Wireshark">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Configure-target" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure target
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Configure-initiator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configure initiator
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#Experiment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="../../../.." class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+                  <span class="md-ellipsis">
+                    回到主页
+                  </span>
+                </a>
+              </div>
+            </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">
+                    元数据
+                  </span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg>
+                        <time datetime="2026-11-11 00:00:00+00:00" class="md-ellipsis">2026年11月11日</time>
+                      </div>
+                    </li>
+                    
+                    
+                    
+                      
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
+                          <span class="md-ellipsis">
+                            
+                              阅读时长 6 分钟
+                            
+                          </span>
+                        </div>
+                      </li>
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+            
+          </nav>
+          
+        </div>
+      </div>
+    </div>
+    
+    
+    <article class="md-content__inner md-typeset" data-pagefind-body>
+      
+        
+  
+  
+
+
+<h1 id="外部存储协议">外部存储协议</h1>
+<p>本文是我某天闲来无事因为研究 iSCSI 协议整理的笔记，不做深究，仅做参考。</p>
+<p>What is <strong>external storage</strong> in the <em>perspective of a computer OS</em>?</p>
+<p>—A set of storage <em>commands</em> accessible via a specific interface, common commands are listed below:</p>
+<!-- more -->
+
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Family</th>
+<th>Commands</th>
+<th>Local transport</th>
+<th style="text-align: center;">Network Transport</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">ATA</td>
+<td><code>READ DMA</code>, <code>WRITE DMA</code>, ...</td>
+<td>SATA</td>
+<td style="text-align: center;">–</td>
+</tr>
+<tr>
+<td style="text-align: center;">SCSI</td>
+<td><code>INQUIRY</code>, <code>TEST UNIT</code>, ...</td>
+<td>SAS, USB/UAS</td>
+<td style="text-align: center;">iSCSI, SRP/RDMA, ...</td>
+</tr>
+<tr>
+<td style="text-align: center;">NVMe</td>
+<td><code>Read</code>, <code>Write</code>, <code>Flush</code>, ...</td>
+<td>NVMe/PCIe</td>
+<td style="text-align: center;">NVMe/TCP, NVMe/RDMA, ...</td>
+</tr>
+</tbody>
+</table>
+<p>ATA, SCSI are maintained by <a href="https://www.incits.org">INCITS</a> Committee T13 and T10, while NVMe is published directly by <a href="https://nvmexpress.org">NVM Express, Inc.</a>.</p>
+<h2 id="Storage-command-set">Storage command set</h2>
+<h3 id="ATA">ATA</h3>
+<p>ATA, Advanced Technology Attachment 高级技术附件</p>
+<h4 id="Register-model">Register model</h4>
+<p>ATA uses a <strong>task-file/register model</strong>—whose essence is, prepare the appropriate registers (<em>task files</em>) before issuing the command through the <em>command register</em>.</p>
+<ul>
+<li>In PATA (Parallel ATA), the registers are literally IO ports;</li>
+<li>In SATA (Serialized ATA), the registers are <em>virtual</em> memory addresses (named <em>memory mapped IO</em>, MMIO) managed by AHCI host controller, which communicates with the actual device.</li>
+</ul>
+<details class="note">
+<summary>MMIO</summary>
+<p>The sense of <em>registers</em> here is analogous to keyboard registers of LC3 in <em>Introduction to Computing Systems</em>.</p>
+<p>In Linux system, the addresses allocated to specific PCI device can be listed by <code>sudo cat /proc/iomem</code>, which require <code>CAP_SYS_ADMIN</code> privilege (listed in <code>capsh --print</code>). If <code>sudo</code> still fails to reveal the addresses, you may be inside of a container (query via <code>systemd-detect-virt --container</code>).</p>
+</details>
+<p>Traditional ATA <em>Command Block</em> registers (there are also Control Block registers):</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Register (write)</th>
+<th>Register (read)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Data</td>
+<td>Data</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Features</td>
+<td>Error</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sector Count</td>
+<td>Sector Count</td>
+</tr>
+<tr>
+<td>3</td>
+<td>LBA Low</td>
+<td>LBA Low</td>
+</tr>
+<tr>
+<td>4</td>
+<td>LBA Mid</td>
+<td>LBA Mid</td>
+</tr>
+<tr>
+<td>5</td>
+<td>LBA High</td>
+<td>LBA High</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Device/Head</td>
+<td>Device/Head</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Command</td>
+<td>Status</td>
+</tr>
+</tbody>
+</table>
+<h4 id="Command-process">Command process</h4>
+<ol>
+<li>The host fills in the ATA <em>task-file</em> fields (features, sector count, LBA,
+   and device).</li>
+<li>It issues a command opcode.</li>
+<li>The device reports <code>BSY</code>, <code>DRQ</code>, <code>ERR</code>, and other status bits while data is
+   transferred with PIO (Programmed Input/Output) or DMA (Direct Memory Access).</li>
+<li>On failure, the error register and (for queued commands) the completion
+   information identify what went wrong.</li>
+</ol>
+<p>Examples of ATA commands:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Opcode</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IDENTIFY DEVICE</code></td>
+<td><code>0xEC</code></td>
+<td>return a 512-byte data structure containing information about itself</td>
+</tr>
+<tr>
+<td><code>SET FEATURES</code></td>
+<td><code>0xEF</code></td>
+<td>configure device capabilities</td>
+</tr>
+<tr>
+<td><code>READ/WRITE SECTORS EXT</code></td>
+<td><code>0x24/0x34</code></td>
+<td>read/write data using 48-bit LBA, transfer via PIO</td>
+</tr>
+<tr>
+<td><code>READ/WRITE DMA EXT</code></td>
+<td><code>0x25/0x35</code></td>
+<td>read/write data using 48-bit LBA, transfer via DMA</td>
+</tr>
+<tr>
+<td><code>READ/WRITE FPDMA QUEUED</code></td>
+<td><code>0x60/0x61</code></td>
+<td>read/write data with native command queuing (device and decide its order, useful in HDD)</td>
+</tr>
+<tr>
+<td><code>FLUSH CACHE EXT</code></td>
+<td><code>0xEA</code></td>
+<td>commit cached write to non-volatile storage</td>
+</tr>
+<tr>
+<td><code>DATA SET MANAGEMENT</code></td>
+<td><code>0x06</code></td>
+<td>tell device certain block is no longer needed (TRIM, useful for SSD)</td>
+</tr>
+<tr>
+<td><code>SMART</code> command family</td>
+<td><code>0xB0</code></td>
+<td>retrieve disk SMART information</td>
+</tr>
+<tr>
+<td><code>STANDBY</code></td>
+<td><code>0xE2</code></td>
+<td>enter standby mode</td>
+</tr>
+</tbody>
+</table>
+<details class="note">
+<summary>SMART</summary>
+<p>SMART (Self-Monitoring, Analysis and Reporting Technology)—collection of diagnostic features of disks.</p>
+<p>In Linux, <code>smartctl -a</code> can retrieve smart information of specific drive.</p>
+</details>
+<h3 id="SCSI">SCSI</h3>
+<p>SCSI, Small Computer System Interface 小型计算机系统界面</p>
+<p>SCSI was historically designed as a <em>general purpose</em> peripheral communication architecture (which is achieved by today's USB), its modern ecosystem primarily focus on <em>storage</em>.</p>
+<p>SCSI is more high-level than ATA and are more widely seen:
+- modern USB drives typically use USB attached SCSI (UASP), while older ones use BOT (Bulk-Only Transport) protocol which is also SCSI;
+- iSCSI send SCSI commands through TCP;
+- <code>virtio-scsi</code> is the standard solution for hard drive in KVM virtual machines.</p>
+<h4 id="CDB-model">CDB model</h4>
+<p>Unlike ATA, SCSI employs a <strong>Command Describer Block</strong> model, which is a byte sequence with opcode and command-specific fields (like CPU instruction set).</p>
+<p>SCSI commands are issued between the computer and SCSI controllers, which itself contains several <em>Logical Units</em>.</p>
+<p>SCSI commands are divided to <em>Primary</em> command (SPC) and <em>Device-specific</em> commands, which contain block device (SBC), sequential access device (SSC), etc.</p>
+<p>SCSI primary commands, SPC:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Opcode</th>
+<th>Length</th>
+<th>Propose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TEST UNIT READY</code></td>
+<td><code>0x00</code></td>
+<td>6</td>
+<td>check if a logical unit is ready.</td>
+</tr>
+<tr>
+<td><code>INQUIRY</code></td>
+<td><code>0x12</code></td>
+<td>6</td>
+<td>discover device identity / capabilities</td>
+</tr>
+<tr>
+<td><code>MODE SENSE(6)</code></td>
+<td><code>0x1A</code></td>
+<td>6</td>
+<td>retrieve device parameters</td>
+</tr>
+<tr>
+<td><code>REPORT LUNS</code></td>
+<td><code>0xA0</code></td>
+<td>12</td>
+<td>discover logical units of a device</td>
+</tr>
+</tbody>
+</table>
+<p>SCSI block commands, SBC:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Opcode</th>
+<th>Length</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>READ(10)</code>/<code>READ(16)</code></td>
+<td><code>0x28</code>/<code>0x88</code></td>
+<td>10/16</td>
+<td>read logical blocks</td>
+</tr>
+<tr>
+<td><code>WRITE(10)</code> / <code>WRITE(16)</code></td>
+<td><code>0x2A</code>/<code>0x8A</code></td>
+<td>10/16</td>
+<td>write logical blocks</td>
+</tr>
+<tr>
+<td><code>SYNCHRONIZE CACHE</code></td>
+<td><code>0x35</code>/<code>0x91</code></td>
+<td>10/16</td>
+<td>similar to ATA <code>FLUSH</code></td>
+</tr>
+<tr>
+<td><code>UNMAP</code></td>
+<td><code>0x42</code></td>
+<td>10</td>
+<td>similar to ATA <code>SET MANAGEMENT</code></td>
+</tr>
+<tr>
+<td><code>READ CAPACITY</code></td>
+<td><code>0x25</code></td>
+<td>10</td>
+<td>retrieve device's logical capacity</td>
+</tr>
+</tbody>
+</table>
+<h3 id="NVMe">NVMe</h3>
+<p>NVMe, Non-Volatile Memory express 非易失快速存储</p>
+<p>Like SCSI, NVMe basic blocks are called <em>namespaces</em>.</p>
+<h4 id="Queue-model">Queue model</h4>
+<p>NVMe is specifically designed for SSD, which uses a <strong>queue-based</strong> model, the commands are placed in a <strong>submission queue</strong> while the results are placed in a <strong>completion queue</strong>.</p>
+<p>Command lifecycle:
+1. Host prepares a 64-byte submission queue entry (SQE);
+2. Host rings the <em>doorbell</em>, notifying that a new entry has been made;
+3. Controller posts the completion into completion queue;
+4. Controller writes a 16-byte completion queue entry (CQE);
+5. Host detects the completion through polling or interrupt, and advances the completion queue head doorbell.</p>
+<p>The protocol is designed to be <em>asynchronous</em>, meaning that completion may not arrive in order, instead, each command is given a command identifier (CID).</p>
+<h4 id="Commands">Commands</h4>
+<p>NVMe commands are of fixed length (like RISC CPU instruction sets)</p>
+<p>Submission Queue:</p>
+<table>
+<thead>
+<tr>
+<th>#DWORD</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Opcode, Flags, CID</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Namespace Identifier (NSID)</td>
+</tr>
+<tr>
+<td>2-3</td>
+<td>Reserved</td>
+</tr>
+<tr>
+<td>4-5</td>
+<td>Metadata pointer (MPTR)</td>
+</tr>
+<tr>
+<td>6-9</td>
+<td>Data pointer (DPTR): PRP or SGL</td>
+</tr>
+<tr>
+<td>10-15</td>
+<td>Command-specific parameters</td>
+</tr>
+<tr>
+<td>Completion Queue:</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>#DWORD</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Command-specific result</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Reserved</td>
+</tr>
+<tr>
+<td>2</td>
+<td>SQ head pointer + SQ Identifier</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Command Identifier + Statusx`</td>
+</tr>
+</tbody>
+</table>
+<p>NVMe commands:
+- <em>admin</em> commands: <code>Identify</code>, <code>Get Features</code>, <code>Create I/O Submission Queue</code>, <code>Abort</code>, <code>Format NVM</code>, etc;
+- <em>IO</em> commands: <code>Read</code>, <code>Write</code>, <code>Flush</code>, <code>Dataset Management</code>, <code>Compare</code>, <code>Verify</code>, etc;</p>
+<h2 id="Storage-in-Linux">Storage in Linux</h2>
+<p>In Linux:
+- SCSI is the 1st-tier, <code>/dev/sdx</code> correspond to SCSI disk, SCSI CD-ROM, SCSI tape and SCSI generic drivers;
+- ATA is supported by translating SCSI calls via <code>libata</code>, so they appear like <code>/dev/sda</code> as well;
+- NVMe are introduced in Linux 3.3 as another native device and appears as <code>/dev/nvmeXnY</code> where <code>X</code> represent controller and <code>Y</code> represent namespace.</p>
+<p>SCSI commands <code>sg3_utils</code>, ATA commands <code>hdparm</code>, NVMe commands <code>nvme-cli</code>.</p>
+<h3 id="iSCSI-Wireshark">iSCSI Wireshark</h3>
+<p>We can create KVM virtual machines to experiment iSCSI.</p>
+<p>First, create two iSCSI machines:</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>virt-install<span class="w"> </span>--name<span class="w"> </span>iscsi-initiator<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--memory<span class="w"> </span><span class="m">2048</span><span class="w"> </span>--vcpus<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--disk<span class="w"> </span><span class="nv">path</span><span class="o">=</span>/var/lib/libvirt/images/iscsi-initiator.qcow2,size<span class="o">=</span><span class="m">16</span>,format<span class="o">=</span>qcow2,bus<span class="o">=</span>virtio<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--cdrom<span class="w"> </span>/&lt;path&gt;/debian-live-13.7.0-amd64-standard.iso<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--os-variant<span class="w"> </span>debian13<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--network<span class="w"> </span><span class="nv">network</span><span class="o">=</span>default,model<span class="o">=</span>virtio<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--graphics<span class="w"> </span>vnc,listen<span class="o">=</span><span class="m">0</span>.0.0.0,password<span class="o">=</span>&lt;your<span class="w"> </span>passwd&gt;
+
+<span class="c1"># the same with iscsi-target</span>
+</code></pre></div>
+<h4 id="Configure-target">Configure target</h4>
+<div class="highlight"><pre><span></span><code><span class="c1"># Target CLI manages the *target subsystem* of Linux (more commonly known as TCM/LIO)</span>
+sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>targetcli-fb
+
+<span class="c1"># Create a disk img of 1G</span>
+sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/var/tmp/iscsi-lab
+sudo<span class="w"> </span>truncate<span class="w"> </span>-s<span class="w"> </span>1G<span class="w"> </span>/var/tmp/iscsi-lab/disk.img
+
+sudo<span class="w"> </span>targetcli
+</code></pre></div>
+<p>Then in the <code>targetcli</code> (see <code>man targetcli</code> for meaning):</p>
+<div class="highlight"><pre><span></span><code>/backstores/fileio create labdisk /var/tmp/iscsi-lab/disk.img 1G
+/iscsi create iqn.2026-11.example.lab:target1
+/iscsi/iqn.2026-11.example.lab:target1/tpg1/luns create /backstores/fileio/labdisk
+</code></pre></div>
+<details class="note">
+<summary>Note</summary>
+<p><code>backstore</code>s are different kinds of local storage resources used to "back" the SCSI devices, <code>fileio</code> uses a local file as backend.</p>
+<p>The <code>iqn.2026-11.example.lab:target</code> is a <em>World Wide Name, WWN</em> qualifier of a iSCSI target, there are different types of world wide names, such as <code>iqn</code>, <code>naa</code>, <code>eui</code>, <code>ib</code>.</p>
+</details>
+<p>Then configure access control, in the initiator, run:
+<div class="highlight"><pre><span></span><code>cat<span class="w"> </span>/etc/iscsi/initiatorname.iscsi
+<span class="c1"># which would look like:</span>
+<span class="c1"># InitiatorName=iqn.1993-08.org.debian:01:abcdef123456</span>
+</code></pre></div></p>
+<p>Back on the target machine:</p>
+<div class="highlight"><pre><span></span><code>/iscsi/iqn.2026-11.example.lab:target1/tpg1/acls create iqn.1993-08.org.debian:01:abcdef123456
+/iscsi/iqn.2026-11.example.lab:target1/tpg1/portals ls
+# You should be able to see the portal
+saveconfig
+exit
+</code></pre></div>
+<h4 id="Configure-initiator">Configure initiator</h4>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>open-iscsi<span class="w"> </span>sg3-utils<span class="w"> </span>lsscsi
+sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>iscsid
+
+<span class="c1"># Discover available targets</span>
+sudo<span class="w"> </span>iscsiadm<span class="w"> </span>-m<span class="w"> </span>discovery<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-t<span class="w"> </span>sendtargets<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-p<span class="w"> </span><span class="m">192</span>.168.122.&lt;?&gt;
+<span class="c1"># should return something like</span>
+<span class="c1"># 192.168.122.&lt;?&gt;:3260,1 iqn.2026-11.example.lab:target1</span>
+
+<span class="c1"># login</span>
+sudo<span class="w"> </span>iscsiadm<span class="w"> </span>-m<span class="w"> </span>node<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-T<span class="w"> </span>iqn.2026-11.example.lab:target1<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-p<span class="w"> </span><span class="m">192</span>.168.122.&lt;?&gt;:3260<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--login
+
+<span class="c1"># check whether device appeared</span>
+lsblk
+lsscsi<span class="w"> </span>-t<span class="w"> </span>-g
+</code></pre></div>
+<h4 id="Experiment">Experiment</h4>
+<div class="highlight"><pre><span></span><code>lsblk
+sudo<span class="w"> </span>sg_inq<span class="w"> </span>/dev/sg1<span class="w"> </span><span class="c1"># perform SCSI inquiry</span>
+sudo<span class="w"> </span>dd<span class="w"> </span><span class="k">if</span><span class="o">=</span>/dev/sda<span class="w"> </span><span class="nv">of</span><span class="o">=</span>/dev/null<span class="w"> </span><span class="nv">bs</span><span class="o">=</span>1M<span class="w"> </span><span class="nv">count</span><span class="o">=</span><span class="m">16</span><span class="w"> </span><span class="c1"># copy data</span>
+sudo<span class="w"> </span>fdisk<span class="w"> </span>/dev/sda
+sudo<span class="w"> </span>mkfs.ext4<span class="w"> </span>/dev/sda
+sudo<span class="w"> </span>mkdir<span class="w"> </span>-p<span class="w"> </span>/mnt/test<span class="w">  </span>
+sudo<span class="w"> </span>mount<span class="w"> </span>/dev/sda<span class="w"> </span>/mnt/test
+vi<span class="w"> </span>hello.c
+</code></pre></div>
+<p><img alt="" src="/assets/image.png" /></p>
+
+
+
+
+
+
+
+  
+
+
+
+
+  
+
+
+
+  <h2 id="__comments">评论</h2>
+  <!-- Insert generated snippet here -->
+
+  <script src="https://giscus.app/client.js" data-repo="xinchengo/blog-zh" data-repo-id="R_kgDONynfkQ" data-category="Announcements" data-category-id="DIC_kwDONynfkc4CmhkQ" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" crossorigin="anonymous" async>
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme) 
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+          <div class="md-top" data-md-component="top" hidden>
+  <div class="md-top__center">
+    <button type="button" class="md-top__button md-top__button--main" data-md-action="top">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+      <span>回到页面顶部</span>
+    </button>
+    
+      
+      
+        
+      
+      <label class="md-top__button md-top__side md-top__side--nav" for="__drawer" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+      </label>
+    
+    
+      
+      
+      <label class="md-top__button md-top__side md-top__side--toc" for="__toc" >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+      </label>
+    
+  </div>
+</div>
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2024 - 2026 xinchengo
+    </div>
+  
+  
+    Made with
+    <a href="https://jaywhj.github.io/mkdocs-materialx/" target="_blank" rel="noopener">
+      MaterialX
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/xinchengo/" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="http://wpa.qq.com/msgrd?v=3&amp;uin=2773315798&amp;site=qq&amp;menu=yes" target="_blank" rel="noopener" title="wpa.qq.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M434.1 420.4c-11.5 1.4-44.9-52.7-44.9-52.7 0 31.3-16.1 72.2-51 101.8 16.8 5.2 54.8 19.2 45.8 34.4-7.3 12.3-125.5 7.9-159.6 4-34.1 3.8-152.3 8.3-159.6-4-9-15.2 28.9-29.2 45.8-34.4-34.9-29.5-51.1-70.4-51.1-101.8 0 0-33.3 54.1-44.9 52.7-5.4-.6-12.4-29.6 9.3-99.7 10.3-33 22-60.5 40.1-105.8C60.9 98 109.2-.1 224.3-.1 338-.1 387.5 96 384.6 214.9c18.1 45.2 29.9 72.9 40.1 105.8 21.8 70.1 14.7 99.1 9.3 99.7z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+          
+          
+        
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "code": null, "features": ["navigation.sections", "content.code.copy"], "search": {"options": {"baseUrl": "../../../..", "bundleUrl": "../../../../search/", "highlight": false, "searchOptions": {}}, "provider": "pagefind"}, "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "code.collapse": "\u6536\u8d77", "code.download": "\u4e0b\u8f7d", "code.expand": "\u5c55\u5f00\u5269\u4f59 # \u884c", "code.select": "\u5207\u6362\u884c\u9009\u62e9", "search.offline": "\u79bb\u7ebf\u641c\u7d22\u8bf7\u5207\u6362\u5230 Lunr", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../../../assets/javascripts/bundle.50eacf89.min.js"></script>
+      
+        <script src="../../../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg-nofont.js"></script>
+      
+        <script src="../../../../assets/document_dates/core/avatar.js"></script>
+      
+    
+  </body>
+</html>

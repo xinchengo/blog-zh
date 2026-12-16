@@ -1,0 +1,1199 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://blog.lixinchen.com/2026/06/22/%E9%9A%8F%E6%9C%BA%E8%BF%87%E7%A8%8B%E8%AF%BE%E7%A8%8B%E6%80%BB%E5%A4%8D%E4%B9%A0/">
+      
+      
+        <link rel="prev" href="../../13/%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E9%9A%8F%E7%AC%94/">
+      
+      
+        <link rel="next" href="../../../11/11/%E5%A4%96%E9%83%A8%E5%AD%98%E5%82%A8%E5%8D%8F%E8%AE%AE/">
+      
+      
+        
+      
+      
+      
+      
+        
+        
+        
+          <link rel="icon" href="../../../../assets/images/favicon.png">
+        
+      
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-materialx-10.2.3">
+    
+    
+      
+        <title>《随机过程》课程总复习 - xinchengo 的博客</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../assets/stylesheets/main.de7f2082.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../assets/stylesheets/palette.a45159b5.min.css">
+      
+    
+    
+
+    
+
+    
+      
+    
+    
+      
+        
+        
+        
+        <link rel="stylesheet" href="../../../../assets/external/fonts.googleapis.com/css.49ea35f2.css">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" data-mx-topbar="glass">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="toc" type="checkbox" id="__toc" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <label class="md-overlay" for="__toc"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#随机过程课程总复习" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../../.." title="xinchengo 的博客" class="md-header__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            xinchengo 的博客
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              《随机过程》课程总复习
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2M3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0">
+        <div class="md-search-result md-search-result--pagefind" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../.." title="xinchengo 的博客" class="md-nav__button md-logo" aria-label="xinchengo 的博客" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    xinchengo 的博客
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/xinchengo/blog-zh/" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list">
+    
+      
+      
+  
+  
+    
+  
+  
+    
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      <a href="../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    关于我
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../toc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    目录
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    归档
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    归档
+  
+
+          </label>
+          <ul class="md-nav__list">
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2026
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../archive/2025/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2025
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc">
+      
+        <li class="md-nav__item">
+  <a href="#前置知识" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        前置知识
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="前置知识">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#一些常用的积分" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        一些常用的积分
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#留数与积分计算" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        留数与积分计算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#随机变量和" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        随机变量和
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#收敛" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        收敛
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Poisson-过程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Poisson 过程
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Poisson 过程">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#Poisson-过程的推广" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Poisson 过程的推广
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Markov-过程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Markov 过程
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Markov 过程">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#离散时间-Markov-链" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        离散时间 Markov 链
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#分支过程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分支过程
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#连续时间-Markov-链" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        连续时间 Markov 链
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#平稳过程" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        平稳过程
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="平稳过程">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#遍历性" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        遍历性
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#功率谱密度" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        功率谱密度
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#Brown-运动" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Brown 运动
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="../../../.." class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+                  <span class="md-ellipsis">
+                    回到主页
+                  </span>
+                </a>
+              </div>
+            </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">
+                    元数据
+                  </span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg>
+                        <time datetime="2026-06-22 00:00:00+00:00" class="md-ellipsis">2026年6月22日</time>
+                      </div>
+                    </li>
+                    
+                    
+                    
+                      
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
+                          <span class="md-ellipsis">
+                            
+                              阅读时长 6 分钟
+                            
+                          </span>
+                        </div>
+                      </li>
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+            
+          </nav>
+          
+        </div>
+      </div>
+    </div>
+    
+    
+    <article class="md-content__inner md-typeset" data-pagefind-body>
+      
+        
+  
+  
+
+
+<h1 id="随机过程课程总复习">《随机过程》课程总复习</h1>
+<p>这是我在《随机过程 B》课程总复习期间整理的笔记。</p>
+<p>由于该课程考试形式为半开卷，根据这篇笔记我生成了 A4 正反两面的<a href="https://ipfs-gateway.tail1a401d.ts.net/ipfs/QmXFCvNiWViNV6kPJ9dquPN5YACAh7T1PnbV6JVD4BLxQc?filename=random_process_cheatsheet.pdf">小抄</a>，这个小抄的特点是字体较大，对眼睛较为友好，有足够空间可以补充不熟的知识点，欢迎各位同学使用。</p>
+<!-- more -->
+
+<h2 id="前置知识">前置知识</h2>
+<p>先需要列举一些对于该课程可能有用的一些知识：</p>
+<h3 id="一些常用的积分">一些常用的积分</h3>
+<p>这些积分必须要牢记：</p>
+<div class="arithmatex">\[
+\begin{gather*}
+\int_{0}^{\infty} e^{-(a + bj)x} \, \mathrm d x = \frac{1}{a + bj} = \frac{a}{a^2 + b^2} - j \frac{b}{a^2 + b^2} \\
+\implies \int_{0}^{\infty} e^{-ax} \cos(bx) \, \mathrm d x = \frac{a}{a^2 + b^2} \quad, \quad \int_{0}^{\infty} e^{-ax} \sin(bx) \, \mathrm d x = \frac{b}{a^2 + b^2}
+\end{gather*}
+\]</div>
+<h3 id="留数与积分计算">留数与积分计算</h3>
+<p>留数定理：</p>
+<div class="arithmatex">\[
+\int_{\partial D} f(z)\, \mathrm d z = 2\pi j \sum_{k=1}^n \operatorname{Res}(f, z_k)
+\]</div>
+<p>有限点处留数的计算：</p>
+<div class="arithmatex">\[
+\begin{gather*}
+\operatorname{Res}(f, a) = \frac{1}{(m-1)!} \lim_{z \to a} [(z-a)^m f(z)]^{(m-1)} \\
+m = 1 \implies \operatorname{Res}(f, a) = \lim_{z \to a} (z - a) f(z)
+\end{gather*}
+\]</div>
+<p>结合复变函数中的一些引理（特别是 Jordan 引理）可以构造一些围道（比如半圆）计算一些实数轴上的积分。</p>
+<h3 id="随机变量和">随机变量和</h3>
+<p>矩母函数：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+g(t) = E(\exp\{tX\}) = \int \exp\{tx\}\,\mathrm d F(x) \\
+g_{X+Y}(t) = g_{X}(t)g_Y(t), \quad E[X_n] = g^{(n)}(0) \\
+\end{gathered}
+\]</div>
+<p>随机和的矩母函数（也可以用全方差公式 <span class="arithmatex">\(\operatorname{Var}(Y)=E[\operatorname{Var}(Y| N)]+\operatorname{Var}(E[Y|N])\)</span> 证明）</p>
+<div class="arithmatex">\[
+\begin{gathered}
+E[e^{tY}|N=n] = [g_X(t)]^n \\
+\implies g_Y(t) = E\{E[\exp\{tY\}|N]\} = E[(g_X(t))^N] \\
+\implies \begin{array}{l}
+g^\prime_Y(t) = E[N(g_X(t))^{N-1}g^\prime_X(t)] \\
+g^{\prime\prime}_Y(t) = E[N(N-1)(g_X(t))^{N-2}(g^\prime_X(t))^2) + N(g_X(t))^{N-1)}g^{\prime\prime}_X(t)]
+\end{array} \\
+\implies \begin{aligned}
+EY &amp;= E[N E(X)] = EN\cdot EX \\
+EY^2 &amp;= EN \cdot \operatorname{Var}X + EN^2 \cdot E^2 X \\
+\operatorname{Var} Y &amp;= EN \cdot \operatorname{Var} X + E^2 X \cdot \operatorname{Var}N
+\end{aligned}
+\end{gathered}
+\]</div>
+<p>生成函数：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+\phi_X(s) = E(s^X) = \sum_{k=0}^\infty p_ks^k \\
+EX = \left. \phi^\prime_X(s) \right|_{s=1},\quad E\{X^\underline{r}\}=\left. \frac{\mathrm d^r}{\mathrm d s^r} \phi_X(s) \right |_{s=1}\\
+Y = \sum_{i=1}^NX_i\implies \phi_Y(s)=E\left\{ (\phi_X(s))^N\right\} = \phi_N(\phi_X(s))
+\end{gathered}
+\]</div>
+<h3 id="收敛">收敛</h3>
+<p>三种收敛：</p>
+<ul>
+<li>依概率收敛：<span class="arithmatex">\(X_n \xrightarrow{p} X \Leftrightarrow\)</span> <span class="arithmatex">\(\lim_{n\to\infty} P(|X_n - X| \ge \epsilon) = 0\)</span>；</li>
+<li>几乎必然收敛：<span class="arithmatex">\(X_n\rightarrow X,\text{a.s.} \Leftrightarrow\)</span> <span class="arithmatex">\(P\left(\lim_{n\to\infty} (X_n - X) = 0\right) = 1\)</span>；</li>
+<li>均方收敛：<span class="arithmatex">\(X_n \xrightarrow{L_2} X \Leftrightarrow\)</span> <span class="arithmatex">\(\lim_{n\to \infty} E(X_n - X)^2 = 0\)</span>；</li>
+<li>关系：均方收敛和几乎必然收敛都蕴含依概率收敛；</li>
+</ul>
+<h2 id="Poisson-过程">Poisson 过程</h2>
+<p>定义：初始为 0，满足独立增量的过程，满足：</p>
+<div class="arithmatex">\[
+P\{N(s+t)-N(s)=k\} = e^{-\lambda t}\frac{(\lambda t)^k}{k!}
+\]</div>
+<p>Poisson 过程还可以用一些其他的视角来看待，也需要掌握：</p>
+<p><em>联合密度的视角</em>，给定 <span class="arithmatex">\(N(t)=n\)</span>，则等待时间 <span class="arithmatex">\(W_1, W_2, \cdots, W_n\)</span> 的联合密度为：</p>
+<div class="arithmatex">\[
+f_{W_1, W_2, \ldots, W_n}(w_1, w_2, \ldots, w_n) = \frac{n!}{t^n},\quad 0 &lt; w_1 &lt; w_2 &lt; \cdots &lt; w_n &lt; t
+\]</div>
+<p><em>间隔时间的视角</em>，记第 <span class="arithmatex">\(n-1\)</span> 与 <span class="arithmatex">\(n\)</span> 次事件的间隔时间为 <span class="arithmatex">\(X_n\)</span>，第 <span class="arithmatex">\(n\)</span> 次事件的发生事件为 <span class="arithmatex">\(W_n=\sum_{i=1}^nX_i\)</span>：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+    X_n \sim \operatorname{Exp}(\lambda), 
+        \quad W_n \sim \Gamma(n,\lambda) \\
+\end{gathered}
+\]</div>
+<h3 id="Poisson-过程的推广">Poisson 过程的推广</h3>
+<p><em>非时齐 Poisson 过程</em>中 <span class="arithmatex">\(\lambda\)</span> 不是常数，而是 <span class="arithmatex">\(P\{N(t+h) - N(t) \ge 1\} = \lambda(t) h + o(h)\)</span>，此时有：</p>
+<div class="arithmatex">\[
+P\{N(t+h)-N(t)=k\} = \frac{\left(\int_{t}^{t+h}\lambda(u)\,\mathrm d u\right)\exp\left(-\int_{t}^{t+h}\lambda(u)\,\mathrm d u\right)}{k!}
+\]</div>
+<p>事件的发生服从一个 Poisson 过程，每一次事件附带一个随机变量，<span class="arithmatex">\(X(t) = \sum_{i=1}^{N(t)} Y_i\)</span>，其中 <span class="arithmatex">\(Y_i\)</span> 独立同分布，有分布函数 <span class="arithmatex">\(G(y)\)</span>，<span class="arithmatex">\(EY=\mu,~\operatorname{Var} Y = \tau^2\)</span>，<span class="arithmatex">\(N(t)\)</span> 是参数为 <span class="arithmatex">\(\lambda\)</span> 的 Poisson 过程，则称 <span class="arithmatex">\(X(t)\)</span> 为<em>复合 Poisson 过程</em>。</p>
+<div class="arithmatex">\[
+\begin{gathered}
+    Y_1 \sim G(y) \implies P\{Y_1 + Y_2 \le y\}
+        = \int_{-\infty}^{\infty} G(y-z)\,\mathrm d G(z) \\
+    \begin{aligned} \implies
+        P\{X(t) \le x\} &amp;= P\left\{\sum_{k=1}^{N(t)} Y_k \le x\right\} \\
+        &amp;= \sum_{n=0}^\infty P\left\{\sum_{k=1}^{N(t)}Y_k \le x \mid N(t) = n\right\} P\left\{N(t) = n\right\} \\
+        &amp;= \sum_{n=0}^\infty P\left\{\sum_{k=1}^n Y_k \le x\right\} \frac{(\lambda t)^n e^{-\lambda t}}{n!} \\
+        &amp;= \sum_{n=0}^\infty \frac{(\lambda t)^n e^{-\lambda t}}{n!} G^{(n)}(x)
+    \end{aligned}
+\end{gathered}
+\]</div>
+<p>复合 Poisson 过程的研究也可以使用随机变量和的方法。</p>
+<p><em>更新过程</em>让时间间隔 <span class="arithmatex">\(X_i\)</span> 服从一般的分布函数 <span class="arithmatex">\(F(x)\)</span>，<span class="arithmatex">\(W_0=0,~W_n=\sum_{i=1}^n X_i\)</span>，则称 <span class="arithmatex">\(N(t) = \max\{n:W_n\le t\}\)</span> 为更新过程，更新过程满足下式，其中 <span class="arithmatex">\(F^{(n)}(t)\)</span> 指 <span class="arithmatex">\(F(t)\)</span> 的 <span class="arithmatex">\(n\)</span> 次卷积（可以用矩母函数求这个卷积）：</p>
+<div class="arithmatex">\[
+P\{N(t)= n\} = F^{(n)}(t) - F^{(n+1)}(t)
+\]</div>
+<h2 id="Markov-过程">Markov 过程</h2>
+<h3 id="离散时间-Markov-链">离散时间 Markov 链</h3>
+<p>核心：Markov 性（第 <span class="arithmatex">\(t+s\)</span> 时刻只与 <span class="arithmatex">\(s\)</span> 时刻相关）</p>
+<p>离散时间 Markov 链一般用转移概率矩阵 <span class="arithmatex">\(P = (p_{ij})_{nn}\)</span> 来表示，表示从 <span class="arithmatex">\(i\)</span> 到 <span class="arithmatex">\(j\)</span> 的概率，每一行对应一个状态，行和为 <span class="arithmatex">\(1\)</span>。</p>
+<p>单个状态（比如初始状态 <span class="arithmatex">\(\pi\)</span> 是）<strong>行向量</strong></p>
+<hr />
+<p>Chapman-Kolmogorov 方程：</p>
+<div class="arithmatex">\[
+P^{(n+m)}_{ij} = \sum_{k=0}^\infty P_{ik}^{(m)}P_{kj}^{(n)}
+\]</div>
+<p>另外，随着我们讨论的深入，我们需要引入一些概念：</p>
+<ul>
+<li>
+<p><strong>周期</strong> <span class="arithmatex">\(d(i)\)</span>：所有满足 <span class="arithmatex">\(P^{(n)}_{ii} &gt; 0\)</span> 的 <span class="arithmatex">\(n\)</span> 的最大公约数，如果不存在这样的 <span class="arithmatex">\(n\ge1\)</span> 则认为周期为 <span class="arithmatex">\(\infty\)</span>；<span class="arithmatex">\(d(i)=1\)</span> 称为非周期；</p>
+</li>
+<li>
+<p>正则：存在 <span class="arithmatex">\(n\)</span> 使得 <span class="arithmatex">\(P^n\)</span> 的元素全部非零；</p>
+</li>
+<li>
+<p><span class="arithmatex">\(f^{(n)}_{ij}=P\{X_n=j,X_k\ne j,k=1,2,\cdots,n-1|X_0=i\}\)</span>：从。<span class="arithmatex">\(i\)</span> 出发在 <span class="arithmatex">\(n\)</span> 步转移首次到达 <span class="arithmatex">\(j\)</span> 的概率；<span class="arithmatex">\(f_{ij} = \sum_{n=1}^{\infty} f^{(n)}_{ij}\)</span>，即会到达 <span class="arithmatex">\(j\)</span> 的概率；</p>
+</li>
+<li>
+<p>常返 <span class="arithmatex">\(\Leftrightarrow~f_{ii}=1\)</span>；瞬过 <span class="arithmatex">\(\Leftrightarrow~f_{ii}&lt; 1\)</span>；</p>
+</li>
+<li>
+<p>常返时 <span class="arithmatex">\(T_i\)</span>：首次返回 <span class="arithmatex">\(i\)</span> 的时刻，<span class="arithmatex">\(\mu_i = ET_i=\sum_{n=1}^\infty n f_{ii}^{(n)}\)</span>；根据常返时可以将状态分为零常返 <span class="arithmatex">\(\mu_i=\infty\)</span> 和正常返 <span class="arithmatex">\(\mu_i &lt; \infty\)</span>；</p>
+</li>
+<li>
+<p>正常返，非周期称为遍历 (ergodic)；遍历性的直观理解是指经过足够长的时间，单条轨迹可以反映整个系统的性质；</p>
+</li>
+</ul>
+<p>周期性、常返性是一种等价类共有的性质</p>
+<p>基本极限定理：</p>
+<ul>
+<li>
+<p><span class="arithmatex">\(i\)</span> 是瞬过或零常返：<span class="arithmatex">\(\lim_{n\to\infty} P_{ii}^{(n)} = 0\)</span>；</p>
+</li>
+<li>
+<p><span class="arithmatex">\(i\)</span> 是周期为 <span class="arithmatex">\(d\)</span> 的常返状态：<span class="arithmatex">\(\lim_{n\to\infty}P_{ii}^{(nd)}= \frac{d}{\mu_i}\)</span>;</p>
+</li>
+<li>
+<p><span class="arithmatex">\(i\)</span> 是非周期的正常返状态：<span class="arithmatex">\(\lim_{n\to\infty} P^{(n)}_{ii} = \frac1{\mu_i}\)</span></p>
+</li>
+</ul>
+<p>平稳分布（定义为不动点）定理：对于不可约、遍历的 Markov 链，其平稳分布是唯一的、且就是极限分布</p>
+<h3 id="分支过程">分支过程</h3>
+<p>分支过程也可以看作一个随机变量和的问题，设 <span class="arithmatex">\(EZ_1 = \mu,~\operatorname{Var} Z_1 = \sigma^2\)</span>，则由随机变量和均值方差的递推公式，有：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+E X_{n+1} = \mu^n \\
+\begin{aligned}
+\operatorname{Var} X_{n+1} &amp;= \sigma^2\mu^n[1+\mu+\cdots+\mu^n] \\
+&amp;= \begin{cases}
+\sigma^2\mu^n\frac{1-\mu^{n+1}}{1-\mu},&amp;\mu\ne 1 \\
+(n+1)\sigma^2,&amp; \mu=1
+\end{cases}
+\end{aligned}
+\end{gathered}
+\]</div>
+<p>使用生成函数 <span class="arithmatex">\(\phi(s)\)</span> 来研究：</p>
+<div class="arithmatex">\[
+\phi(s) = \sum_{k=0}^{\infty} p_k s^k, \quad \phi_{n+1}(s) = \phi_n(\phi(s)
+\]</div>
+<p>则：</p>
+<ul>
+<li>
+<p>群体消亡概率是 <span class="arithmatex">\(\pi=\phi(\pi)\)</span> 的最小正解；</p>
+</li>
+<li>
+<p><span class="arithmatex">\(\mu=EZ_1\le 1\Leftrightarrow \pi=1\)</span></p>
+</li>
+</ul>
+<h3 id="连续时间-Markov-链">连续时间 Markov 链</h3>
+<p>定义：随机过程 <span class="arithmatex">\(\{X(t), t \ge 0\}\)</span>，满足：</p>
+<div class="arithmatex">\[
+\begin{aligned}
+&amp; P\left\{X(t+s) = j\mid X(s)=i,X(x)=X(u),0\le u &lt; s\right\} \\
+&amp;\qquad \qquad ~~~~\, = P\{X(t+s)=j\mid X(s)=i\} 
+\end{aligned}
+\]</div>
+<h2 id="平稳过程">平稳过程</h2>
+<p>严平稳过程：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+    X=\{X(t),t\in T\} \\
+    \forall k,~\forall t_1&lt;t_2&lt;\cdots&lt;t_n,~t_1,t_2,\cdots,t_n\in T,~\forall h \\
+    \text{s.t.}~\{X(t_1),X(t_2),\cdots,X(t_k)\}\overset{d}{=}\{X(t_1+h),X(t_2+h),\cdots,X(t_n+h)\}
+\end{gathered}
+\]</div>
+<p>宽平稳过程：均值为常数，二阶矩存在且协方差仅与时间差有关</p>
+<p>Gauss 过程：<span class="arithmatex">\(G=\{G(t),-\infty &lt; t &lt; \infty\}\)</span>，若对 <span class="arithmatex">\(\forall k, t_1\le t_2 \le \cdots \le t_k\)</span>，则 <span class="arithmatex">\((G(t_1), G(t_2), \cdots, G(t_k))\)</span> 的联合分布为 <span class="arithmatex">\(k\)</span> 维正态分布，则称 <span class="arithmatex">\(G\)</span> 为 Gauss 过程</p>
+<h3 id="遍历性">遍历性</h3>
+<p>对于宽平稳过程我们常研究其均值或协方差遍历性，对于 <span class="arithmatex">\(X= \{X(t),-\infty&lt;t&lt;\infty\}\)</span>，若满足以下式子，则称为满足均值或协方差遍历性（对于 <span class="arithmatex">\([0,\infty)\)</span> 上的随机过程定义类似：</p>
+<div class="arithmatex">\[
+\begin{gathered}
+\bar{X} = \lim_{T\to \infty} \frac{1}{2T} \int_{-T}^{T} X(t)\,\mathrm d t\overset{L_2}{=}m \\
+\bar{X} = \lim_{N\to \infty} \frac{1}{2N+1}\sum_{k=-N}^NX(k)\overset{L_2}{=}m \\
+\hat{R}(\tau) = \lim_{T\to \infty} \frac{1}{2T}\int_{-T}^{T}(X(t)-m)(X(t+\tau)-m)\,\mathrm dt\overset{L_2}{=}R(\tau) \\
+\hat{R}(\tau) = \lim_{N\to \infty} \frac{1}{2N+1}\sum_{k=-N}^N (X(k+\tau) - \hat m_N)(X(k)-\hat m_N)\overset{L_2}{=}R(\tau)
+\end{gathered}
+\]</div>
+<p>均值遍历性定理：</p>
+<ul>
+<li>
+<p>对于平稳序列 <span class="arithmatex">\(X=\{X_n,n=0,\pm 1,\cdots\}\)</span>，则 <span class="arithmatex">\(X\)</span> 有遍历性的充要条件为 <span class="arithmatex">\(\lim_{N\to\infty}\frac1N\sum_{\tau=0}^{N-1}R(\tau)=0\)</span>；（特别地，若 <span class="arithmatex">\(R(\tau) \to 0,~\tau \to \infty\)</span>，则均值遍历性成立）</p>
+</li>
+<li>
+<p>对于平稳过程 <span class="arithmatex">\(X=\{X(t),-\infty&lt;t&lt;\infty\}\)</span>，<span class="arithmatex">\(X\)</span> 有遍历性的充要条件为 <span class="arithmatex">\(\lim_{t\to\infty}\frac1T\int_{0}^{2T}(1-\frac{\tau}{2T})R(\tau)\,\mathrm d\tau=0\)</span>；（特别地，若 <span class="arithmatex">\(\int_{-\infty}^{\infty} |R(\tau)| \,\mathrm d \tau &lt; \infty\)</span> ，则均值遍历性成立）</p>
+</li>
+</ul>
+<p>协方差的遍历性较为复杂，但是，当 <span class="arithmatex">\(X=\{X_n,n=0,\pm 1,\cdots\}\)</span> 是均值为 <span class="arithmatex">\(0\)</span> 的 Gauss 过程，若 <span class="arithmatex">\(\lim_{N\to \infty}\frac{1}{N}\sum_{k=0}^{N-1} R^2(k) = 0\)</span>，则满足遍历性</p>
+<h3 id="功率谱密度">功率谱密度</h3>
+<p>我们常用协方差函数和功率谱密度来研究一个平稳过程，Wiener-Khintchine 公式连接着它们两者：</p>
+<div class="arithmatex">\[
+R(\tau) \xleftrightarrow{\text{FFT}} S(\omega)
+\]</div>
+<p>对平稳序列，FFT 应换为 DTFT。由于 <span class="arithmatex">\(R(\tau)\)</span> 和 <span class="arithmatex">\(S(\omega)\)</span> 都是偶函数，Wiener-Khintchine 一般写成余弦变换的形式（注意正交基发生了变化）。</p>
+<p>留数定理对该题非常有用，需要牢记。</p>
+<p>有理谱密度应该符合以下两个条件：</p>
+<ol>
+<li>实、偶函数；</li>
+<li>分母不能有实根；</li>
+<li>分母多项式次数至少应比分子高 <span class="arithmatex">\(2\)</span> 次；</li>
+</ol>
+<h2 id="Brown-运动">Brown 运动</h2>
+<p><strong>定义</strong>：<span class="arithmatex">\(\{X(t), t \geq 0\}\)</span> 是一个 Brown 运动，如果满足以下条件：</p>
+<ol>
+<li><span class="arithmatex">\(X(0) = 0\)</span>；</li>
+<li><span class="arithmatex">\(X\)</span> 有平稳独立增量；</li>
+<li><span class="arithmatex">\(\forall t &gt; 0\)</span>，<span class="arithmatex">\(X(t)\sim N(0, c^2t)\)</span>（<span class="arithmatex">\(c=1\)</span> 时称为标准 Brown 运动）。</li>
+</ol>
+<p>记：</p>
+<div class="arithmatex">\[
+f_t(x) = \frac{1}{\sqrt{2\pi t}} e^{-\frac{x^2}{2 t}}
+\]</div>
+<p>则 <span class="arithmatex">\(\forall 0&lt;t_1&lt;t_2&lt;\cdots&lt;t_n\)</span>，<span class="arithmatex">\((X(t_1), X(t_2), \cdots, X(t_n))\)</span> 的联合概率密度函数为：</p>
+<div class="arithmatex">\[
+f_{t_1, t_2, \ldots, t_n}(x_1, x_2, \ldots, x_n) = f_{t_1}(x_1) \prod_{i=2}^n f_{t_i - t_{i-1}}(x_i - x_{i-1})
+\]</div>
+<p>推论（协方差函数）：</p>
+<div class="arithmatex">\[
+\begin{aligned}
+    \operatorname{Cov}(X(s), X(t)) &amp;= \operatorname{Cov}(X(s), X(s) + (X(t) - X(s))) \\
+    &amp;= \operatorname{Cov}(X(s), X(s)) + \operatorname{Cov}(X(s), X(t) - X(s))) \\
+    &amp;= s + 0 = s \\
+    \implies \operatorname{Cov}(X(s), X(t)) &amp; = \min(s, t)
+\end{aligned}
+\]</div>
+
+
+
+
+
+
+
+  
+
+
+
+
+  
+
+
+
+  <h2 id="__comments">评论</h2>
+  <!-- Insert generated snippet here -->
+
+  <script src="https://giscus.app/client.js" data-repo="xinchengo/blog-zh" data-repo-id="R_kgDONynfkQ" data-category="Announcements" data-category-id="DIC_kwDONynfkc4CmhkQ" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" crossorigin="anonymous" async>
+  </script>
+  <!-- Synchronize Giscus theme with palette -->
+  <script>
+    var giscus = document.querySelector("script[src*=giscus]")
+
+    // Set palette on initial load
+    var palette = __md_get("__palette")
+    if (palette && typeof palette.color === "object") {
+      var theme = palette.color.scheme === "slate"
+        ? "transparent_dark"
+        : "light"
+
+      // Instruct Giscus to set theme
+      giscus.setAttribute("data-theme", theme) 
+    }
+
+    // Register event handlers after documented loaded
+    document.addEventListener("DOMContentLoaded", function() {
+      var ref = document.querySelector("[data-md-component=palette]")
+      ref.addEventListener("change", function() {
+        var palette = __md_get("__palette")
+        if (palette && typeof palette.color === "object") {
+          var theme = palette.color.scheme === "slate"
+            ? "transparent_dark"
+            : "light"
+
+          // Instruct Giscus to change theme
+          var frame = document.querySelector(".giscus-frame")
+          frame.contentWindow.postMessage(
+            { giscus: { setConfig: { theme } } },
+            "https://giscus.app"
+          )
+        }
+      })
+    })
+  </script>
+
+      
+    </article>
+  </div>
+
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+          <div class="md-top" data-md-component="top" hidden>
+  <div class="md-top__center">
+    <button type="button" class="md-top__button md-top__button--main" data-md-action="top">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+      <span>回到页面顶部</span>
+    </button>
+    
+      
+      
+        
+      
+      <label class="md-top__button md-top__side md-top__side--nav" for="__drawer" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+      </label>
+    
+    
+      
+      
+      <label class="md-top__button md-top__side md-top__side--toc" for="__toc" >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+      </label>
+    
+  </div>
+</div>
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2024 - 2026 xinchengo
+    </div>
+  
+  
+    Made with
+    <a href="https://jaywhj.github.io/mkdocs-materialx/" target="_blank" rel="noopener">
+      MaterialX
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/xinchengo/" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="http://wpa.qq.com/msgrd?v=3&amp;uin=2773315798&amp;site=qq&amp;menu=yes" target="_blank" rel="noopener" title="wpa.qq.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M434.1 420.4c-11.5 1.4-44.9-52.7-44.9-52.7 0 31.3-16.1 72.2-51 101.8 16.8 5.2 54.8 19.2 45.8 34.4-7.3 12.3-125.5 7.9-159.6 4-34.1 3.8-152.3 8.3-159.6-4-9-15.2 28.9-29.2 45.8-34.4-34.9-29.5-51.1-70.4-51.1-101.8 0 0-33.3 54.1-44.9 52.7-5.4-.6-12.4-29.6 9.3-99.7 10.3-33 22-60.5 40.1-105.8C60.9 98 109.2-.1 224.3-.1 338-.1 387.5 96 384.6 214.9c18.1 45.2 29.9 72.9 40.1 105.8 21.8 70.1 14.7 99.1 9.3 99.7z"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+          
+          
+        
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../..", "code": null, "features": ["navigation.sections", "content.code.copy"], "search": {"options": {"baseUrl": "../../../..", "bundleUrl": "../../../../search/", "highlight": false, "searchOptions": {}}, "provider": "pagefind"}, "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "code.collapse": "\u6536\u8d77", "code.download": "\u4e0b\u8f7d", "code.expand": "\u5c55\u5f00\u5269\u4f59 # \u884c", "code.select": "\u5207\u6362\u884c\u9009\u62e9", "search.offline": "\u79bb\u7ebf\u641c\u7d22\u8bf7\u5207\u6362\u5230 Lunr", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../../../assets/javascripts/bundle.50eacf89.min.js"></script>
+      
+        <script src="../../../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg-nofont.js"></script>
+      
+        <script src="../../../../assets/document_dates/core/avatar.js"></script>
+      
+    
+  </body>
+</html>

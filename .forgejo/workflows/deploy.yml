@@ -8,15 +8,22 @@ on:
 jobs:
   deploy:
     runs-on: docker
+    env:
+      npm_config_registry: https://registry.npmmirror.com
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Cache pnpm store and npm cache
+        uses: actions/cache@v4
         with:
-          node-version: 24
+          path: |
+            /root/.local/share/pnpm/store
+            /root/.npm
+          key: blog-node-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
+          restore-keys: |
+            blog-node-
 
       - name: Install pnpm
         run: npm install -g pnpm@10
