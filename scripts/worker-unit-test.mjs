@@ -125,7 +125,12 @@ function timeoutRace(promise, ms, label) {
   assert.equal(response.status, 503)
   const payload = await response.json()
   assert.equal(payload.error.code, 'no_key')
-  console.log('PASS missing OPENAI_API_KEY without mock -> 503 no_key')
+  const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), {})
+  assert.equal(health.status, 200)
+  const healthPayload = await health.json()
+  assert.equal(healthPayload.mode, 'live')
+  assert.equal(healthPayload.configured, false)
+  console.log('PASS missing OPENAI_API_KEY without mock -> 503 no_key and health configured=false')
 }
 
 {
@@ -301,6 +306,152 @@ function timeoutRace(promise, ms, label) {
       console.log('PASS OpenRouter and Cloudflare Workers AI compatible base URLs resolve to /chat/completions')
     }
   )
+}
+
+{
+  const env = {
+    OPENAI_AUTH_MODE: 'none',
+    OPENAI_BASE_URL: 'https://keyless.example/v1',
+    OPENAI_MODEL: 'keyless-model'
+  }
+  const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), env)
+  assert.equal(health.status, 200)
+  const healthPayload = await health.json()
+  assert.equal(healthPayload.mode, 'live')
+  assert.equal(healthPayload.configured, true)
+  assert.equal(healthPayload.model, 'keyless-model')
+
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url: String(url), init })
+      const body = JSON.parse(init.body)
+      if (body.stream) {
+        return makeSseResponse(async (send) => {
+          send(sseBlock({ choices: [{ delta: { content: '无鉴权' } }] }))
+          send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]'))
+        }, init.signal)
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'keyless ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hello' }), env)
+      assert.equal(response.status, 200)
+      const payload = await response.json()
+      assert.equal(payload.text, 'keyless ok')
+      const streamed = await worker.fetch(chatRequest({ prompt: 'hello', stream: true }), env)
+      const events = await readEvents(streamed)
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '无鉴权')
+      assert.equal(calls.length, 2)
+      for (const call of calls) {
+        assert.equal(call.url, 'https://keyless.example/v1/chat/completions')
+        const keys = Object.keys(call.init.headers).map((key) => key.toLowerCase())
+        assert.ok(!keys.includes('authorization'))
+        assert.ok(!JSON.stringify(call.init.headers).includes('Bearer'))
+      }
+    }
+  )
+  console.log('PASS OPENAI_AUTH_MODE=none calls upstream without key and omits Authorization')
+}
+
+{
+  const partial = { OPENAI_AUTH_MODE: 'none' }
+  const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), partial)
+  assert.equal((await health.json()).configured, false)
+  const missing = await worker.fetch(chatRequest({ prompt: 'hi' }), partial)
+  assert.equal(missing.status, 503)
+  assert.equal((await missing.json()).error.code, 'no_key')
+  const baseOnly = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+    ...partial,
+    OPENAI_BASE_URL: 'https://keyless.example/v1'
+  })
+  assert.equal(baseOnly.status, 503)
+  const modelOnly = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+    ...partial,
+    OPENAI_MODEL: 'keyless-model'
+  })
+  assert.equal(modelOnly.status, 503)
+
+  let seenHeaders = null
+  await withFetch(
+    async (url, init) => {
+      seenHeaders = init.headers
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        OPENAI_AUTH_MODE: 'none',
+        OPENAI_BASE_URL: 'https://keyless.example/v1',
+        OPENAI_MODEL: 'keyless-model',
+        OPENAI_API_KEY: 'unit-key'
+      })
+      assert.equal(response.status, 200)
+    }
+  )
+  assert.ok(seenHeaders)
+  const keys = Object.keys(seenHeaders).map((key) => key.toLowerCase())
+  assert.ok(!keys.includes('authorization'))
+  assert.ok(!JSON.stringify(seenHeaders).includes('unit-key'))
+  console.log('PASS OPENAI_AUTH_MODE=none requires base/model config and ignores key')
+}
+
+{
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push(init)
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...liveEnv,
+        OPENAI_AUTH_MODE: 'basic'
+      })
+      assert.equal(response.status, 200)
+      assert.equal(calls[0].headers.Authorization, 'Bearer unit-key')
+
+      const unknownNoKey = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        OPENAI_AUTH_MODE: 'basic',
+        OPENAI_BASE_URL: 'https://upstream.example',
+        OPENAI_MODEL: 'unit-model'
+      })
+      assert.equal(unknownNoKey.status, 503)
+      assert.equal((await unknownNoKey.json()).error.code, 'no_key')
+
+      const explicitBearer = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...liveEnv,
+        OPENAI_AUTH_MODE: 'bearer'
+      })
+      assert.equal(explicitBearer.status, 200)
+      assert.equal(calls[1].headers.Authorization, 'Bearer unit-key')
+
+      const upperNone = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), {
+        OPENAI_AUTH_MODE: ' NONE ',
+        OPENAI_BASE_URL: 'https://keyless.example/v1',
+        OPENAI_MODEL: 'keyless-model'
+      })
+      assert.equal((await upperNone.json()).configured, true)
+      await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        OPENAI_AUTH_MODE: ' NONE ',
+        OPENAI_BASE_URL: 'https://keyless.example/v1',
+        OPENAI_MODEL: 'keyless-model'
+      })
+      assert.ok(
+        !Object.keys(calls[2].headers).some((key) => key.toLowerCase() === 'authorization')
+      )
+    }
+  )
+  console.log('PASS unknown OPENAI_AUTH_MODE falls back to bearer and none is case-insensitive')
 }
 
 {

@@ -5,7 +5,7 @@
 ## 改动概览
 
 - 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。支持流式 **停止生成** 与失败/停止后的 **重试**（不重复用户消息、保留部分输出提示），缺失终止标记时显示「连接中断，回答可能不完整，请重试。」。可访问性与边界健壮性：原生 `<dialog>` 焦点陷阱/Esc 关闭/焦点归还、`aria-live`/`aria-busy` 流式状态、停止/重试禁用态与键盘可达、亮/暗对比度 ≥4.5:1、`prefers-reduced-motion` 降级、移动端安全区适配；错误文案、模型输出与 Pagefind 来源链接仅用安全 DOM API 渲染。
-- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、请求体流式读取并限制 64KB（超限取消）、客户端中止/断开返回 499 并中止上游与取消 reader/清理计时器。
+- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。支持 `OPENAI_AUTH_MODE=bearer|none`（默认 `bearer`；`none` 仅本地/匿名测试或自托管无鉴权端点使用，完全不发送 `Authorization`，需同时配置 base/model；未知值回退 `bearer`；生产真实 provider 仍用 `bearer` + secret）。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、请求体流式读取并限制 64KB（超限取消）、客户端中止/断开返回 499 并中止上游与取消 reader/清理计时器。
 - 部署：`wrangler.jsonc`（生产 Worker `blog-zh`，保留原线上 Worker 名）+ `wrangler.staging.jsonc`（测试 Worker `blog-zh-ai-staging`，与生产隔离）。
 - CI：`deploy.yml` 增加仅 main 可执行的生产保护和可选的 `OPENAI_API_KEY` secret 同步步骤；新增 `deploy-staging.yml` 在 `feat/astro-ai` push 或手动触发时只部署 staging Worker。
 
@@ -30,7 +30,8 @@
 
 | 名称 | 位置 | 说明 |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | 生产：`wrangler secret put OPENAI_API_KEY --config wrangler.jsonc`；staging：`--config wrangler.staging.jsonc`；本地 `.dev.vars` | 唯一私钥，绝不提交到仓库或放进 vars |
+| `OPENAI_API_KEY` | 生产：`wrangler secret put OPENAI_API_KEY --config wrangler.jsonc`；staging：`--config wrangler.staging.jsonc`；本地 `.dev.vars` | 唯一私钥，绝不提交到仓库或放进 vars（`OPENAI_AUTH_MODE=none` 时不需要且不会发送） |
+| `OPENAI_AUTH_MODE` | `wrangler.jsonc` / `wrangler.staging.jsonc` vars 或本地 `.dev.vars`（默认 `bearer`） | `bearer` 需 `OPENAI_API_KEY` 并发送 `Authorization: Bearer`；`none` 仅用于无 key 本地/匿名测试端点或自托管无鉴权端点，完全不发送 `Authorization`（即使有 key），且需 base+model；未知值回退 `bearer`；**生产保持 `bearer` + secret，勿在生产/staging `wrangler*.jsonc` 设 `none`** |
 | `OPENAI_BASE_URL` | `wrangler.jsonc` / `wrangler.staging.jsonc` vars | OpenAI-compatible 上游 base（如 `https://api.openai.com/v1`、`https://openrouter.ai/api/v1`、`https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`）；自动补 `/chat/completions`，也可填完整地址 |
 | `OPENAI_MODEL` | vars | 上游模型 ID |
 | `OPENAI_JSON_MODE` | vars | `response_format`（默认）/`prompt`/`off`，上游不支持 JSON mode 时用 `prompt` 或 `off` |
@@ -56,7 +57,7 @@ CI=1 WRANGLER_SEND_METRICS=false npx --yes wrangler@4 dev --config wrangler.json
 
 # 单测与浏览器冒烟（Chromium 路径可按环境调整）
 node --experimental-strip-types scripts/config-unit-test.mjs
-node --experimental-strip-types scripts/worker-unit-test.mjs     # 25 项
+node --experimental-strip-types scripts/worker-unit-test.mjs     # 28 项
 node --experimental-strip-types scripts/ai-client-unit-test.mjs  # 12 项
 NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
   SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/result.json \
@@ -150,6 +151,6 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 ## 当前未验证 / 待权限事项
 
 - 本地准备时 `git clone https://git.lixinchen.com/xinchengo/blog-zh.git` 仍返回 `remote: Forbidden`（HTTP 403），Forgejo token 仍是 public-only scope；本分支基于公开镜像生成，权限恢复后需先 fetch 私有仓库 main 并核对/变基到真实 main，再 push `feat/astro-ai`。
-- 未实际部署到 Cloudflare、未创建 `blog-zh-ai-staging`、未写入任何真实 secret、未使用任何真实 LLM key。
-- 真实 provider 的模型 ID、SSE/JSON mode 兼容性与输出质量需在 staging 用用户授权的免费 key 实测一次。
+- 未实际部署到 Cloudflare、未创建 `blog-zh-ai-staging`、未写入任何真实 secret、未使用任何真实 LLM key；但已在本地用 OVHcloud 匿名无 key 端点（`OPENAI_AUTH_MODE=none`）完成 `/api/ai/health`、非流式、流式 SSE 与 TL;DR / 问作者 / 问博客三项浏览器功能真实验证（证据 `evidence/round4-*`、 REPORT 第 11 节）。
+- 真实带 key provider 的模型 ID、SSE/JSON mode 兼容性与输出质量仍需在 staging 用用户授权的免费 key 实测一次；匿名端点实测配额极严格（每 IP/模型每年 1 次）且部分 thinking/特定模型可能空响应或上游 502，详见 REPORT 第 11 节。
 - Forgejo Actions 的 `workflow_dispatch` 分支选择与 `if: github.ref` 行为以该 Forgejo 实例版本为准；若手动触发受限，可直接 push `feat/astro-ai` 由 push 触发器运行 staging 工作流，或使用上面的本地 wrangler 命令。

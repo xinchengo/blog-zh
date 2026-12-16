@@ -12,7 +12,8 @@
 | Forgejo 新仓库 | `git.lixinchen.com/xinchengo/astro-pure-ai` | 通过网页或 API 创建空仓库（建议私有），用于 push 插件 `main` |
 | `CLOUDFLARE_API_TOKEN` | **仅 CI 仓库 secret**（Workers Scripts Edit 或 Workers Admin） | 供 Forgejo Actions 的 `deploy.yml` / `deploy-staging.yml` 部署与写 secret；**不是** Worker var/secret；不要提交到仓库 |
 | Cloudflare Account ID | `32bf9d1a93caa9d52f5b4a1b1e099a23` | 非密钥，工作流中已内联；也可改成 `${{ secrets.CLOUDFLARE_ACCOUNT_ID }}` |
-| `OPENAI_API_KEY` | **Worker secret** | 上游 provider key；staging 用 `npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc`，生产用 `--config wrangler.jsonc`；本地放未提交 `.dev.vars` |
+| `OPENAI_API_KEY` | **Worker secret** | 上游 provider key；staging 用 `npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc`，生产用 `--config wrangler.jsonc`；本地放未提交 `.dev.vars`（`OPENAI_AUTH_MODE=none` 时不需要且不会发送） |
+| `OPENAI_AUTH_MODE` | 可选 Worker var（默认 `bearer`） | `bearer` 需 `OPENAI_API_KEY` 并发送 `Authorization: Bearer`；`none` 仅用于无 key 本地/匿名测试端点或自托管无鉴权端点，完全不发送 `Authorization`（即使有 key），且必须同时配置 `OPENAI_BASE_URL`/`OPENAI_MODEL`；未知值回退 `bearer`；**生产真实 provider 保持 `bearer` + secret，勿在生产 `wrangler*.jsonc` 设 `none`** |
 | `OPENAI_BASE_URL` | 可选 Worker var | 例如 `https://openrouter.ai/api/v1` 或 `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
 | `OPENAI_MODEL` | 可选 Worker var | 例如 `nvidia/nemotron-3.5-lightning:free` / `openrouter/free` / `@cf/zai-org/glm-4.7-flash` |
 | `OPENAI_JSON_MODE` | 可选 Worker var | `response_format`（默认）/ `prompt` / `off`；provider 不支持 JSON mode 时用 `prompt`/`off` |
@@ -28,8 +29,9 @@
 | OpenRouter 免费模型 | `https://openrouter.ai/api/v1` | `nvidia/nemotron-3.5-lightning:free` 或 `openrouter/free` | `off`（或 `prompt`） |
 | Cloudflare Workers AI REST | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` | `@cf/zai-org/glm-4.7-flash` | `off`（或 `prompt`） |
 | 通用 OpenAI-compatible | `https://api.openai.com/v1` 等 | 例如 `gpt-4o-mini` 或 provider 指定模型 | `response_format` |
+| OVHcloud AI Endpoints 匿名（**仅本地/匿名测试或自托管无鉴权，非生产默认**） | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | `Mistral-Small-3.2-24B-Instruct-2506` | `off`（`OPENAI_AUTH_MODE=none`，无 key） |
 
-OpenRouter 免费模型限额、Cloudflare Workers AI 免费额度/模型 ID 会变化；Cloudflare Workers AI 的 `OPENAI_API_KEY` 需使用带 Workers AI 权限的 Cloudflare API token（建议与部署 token 分开；无需新增 Worker binding 或改代码）。配置模板见插件仓库 `templates/providers/`。
+OpenRouter 免费模型限额、Cloudflare Workers AI 免费额度/模型 ID 会变化；Cloudflare Workers AI 的 `OPENAI_API_KEY` 需使用带 Workers AI 权限的 Cloudflare API token（建议与部署 token 分开；无需新增 Worker binding 或改代码）。配置模板见插件仓库 `templates/providers/`。OVHcloud 匿名端点无 SLA、限额严格且可能变化（实测每 IP/模型每年 1 次，`x-ratelimit-limit-year: 1`；429 响应带 `retry-after`/`ratelimit-reset`，需换模型），带任何 `Authorization` 会 403，只发公开内容/无害提示；只在本地 `.dev.vars` 临时使用 `OPENAI_AUTH_MODE=none`，不要写入生产或 staging 的 `wrangler*.jsonc`。
 
 ## 1. 只读预检（推荐先跑）
 
@@ -193,7 +195,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 | 现象/错误码 | 可能原因 | 处理 |
 | --- | --- | --- |
 | `403 forbidden_origin` | Origin 不同源且不在 `ALLOWED_ORIGINS`，或 cross-site | 用站点同源访问；本地开发加 dev Origin 到 `ALLOWED_ORIGINS` |
-| `503 no_key` | `AI_MOCK` 未开且无 `OPENAI_API_KEY` | `wrangler secret put OPENAI_API_KEY --config <staging/prod>` 后重新部署 |
+| `503 no_key` | `AI_MOCK` 未开且：`bearer` 模式无 `OPENAI_API_KEY`，或 `OPENAI_AUTH_MODE=none` 但缺 `OPENAI_BASE_URL`/`OPENAI_MODEL` | 默认 `bearer` 时 `wrangler secret put OPENAI_API_KEY --config <staging/prod>` 后重新部署；`none` 仅本地无鉴权测试时补齐 base/model |
 | `502 upstream_auth` | 上游 401/403（key 错/无权限；CF Workers AI token 缺权限） | 核对 Worker secret 与 provider 权限 |
 | `503 upstream_rate_limited` | 上游 429/额度耗尽 | 稍后重试/换模型/提高配额；前端提示繁忙 |
 | `504 upstream_timeout` | 连接或 SSE 空闲超时超过 `UPSTREAM_TIMEOUT_MS` | 检查 base URL/网络；慢 provider 适当调大超时 |
@@ -206,7 +208,9 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 - Forgejo token 仍是 public-only：需要用户在 Forgejo 更新 token 为含 `read:repository` + `write:repository` 的凭据并写入 `~/.netrc`（`chmod 600`）；当前未 push、未创建 `astro-pure-ai` 仓库。
 - Cloudflare 部署/写入 secret 未实际执行：需用户确认 `CLOUDFLARE_API_TOKEN`（Workers Scripts Edit）可用并配置到 Forgejo 仓库 secret；staging Worker `blog-zh-ai-staging` 尚未创建，访问域名未知。
-- 真实 LLM 未实测：需用户提供/授权一个免费的 provider key（推荐 OpenRouter 免费模型，备选 Cloudflare Workers AI REST 或 Gemini 免费层）；模型 ID、免费额度和 SSE/`response_format` 兼容性需在 staging 实测。
+- 真实 LLM 本地无 key 验证已完成（Round 4）：本地 `wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 `/api/ai/health` live/configured、非流式 curl、流式 SSE（`delta`/`done`/`[DONE]`）以及浏览器三项功能真实输出（TL;DR / 问作者 / 问博客）；证据见 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
+- 真实带 key provider（staging）仍未实测：需用户提供/授权免费 provider key（推荐 OpenRouter 免费模型，备选 Cloudflare Workers AI REST 或 Gemini 免费层）；模型 ID、免费额度和 SSE/`response_format` 兼容性需在 staging 实测。
+- 匿名端点实测限制：OVHcloud 匿名配额极严格（每 IP/模型每年 1 次，`x-ratelimit-limit-year: 1`，429 的 `retry-after` 可长达约 15 天），只能换模型继续测试；无 SLA、可能随时变化。部分 thinking/特定模型在低 `max_tokens` 下仅返回 reasoning 或空 content（表现为 `empty_response`），`Olala-v1.0-translate` 实测返回上游 502；生产必须用目标 provider/模型（优先非 thinking、兼容 OpenAI）在 staging 实测通过。
 - Forgejo Actions 对 `workflow_dispatch`、`if: github.ref == 'refs/heads/main'`、`actions/checkout@v4`/`actions/cache@v4` 的兼容性以实例为准；若不可用，按本手册本地 wrangler 命令部署。
 - 生产上线必须等 staging 真实 LLM 验证通过且用户明确确认后，再合并 `main`；本地 `main` 保持未改动。
 
@@ -216,3 +220,4 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 - Workers Rate Limiting 是近似限流；免费额度敏感时可在前面加 Turnstile，或用 Durable Objects / Cloudflare AI Gateway 做严格配额。
 - Worker 错误映射不返回上游 body/key；客户端只按 code 显示固定中文文案。
 - 上游 SSE keepalive 注释被 Worker 忽略；慢速长流只要持续有 chunk/keepalive 就不会被空闲超时误杀；客户端断开/停止会 abort 上游。
+- `OPENAI_AUTH_MODE=none` 仅用于无 key 本地/匿名测试或自托管无鉴权端点，**不是生产默认**；生产真实 provider 保持 `bearer` + Worker secret，勿在生产/staging `wrangler*.jsonc` 设 `none`。第三方匿名端点无 SLA、严格限流（实测每 IP/模型每年 1 次，429 按 `retry-after` 或换模型），只发公开内容/无害提示，不要发送隐私信息。

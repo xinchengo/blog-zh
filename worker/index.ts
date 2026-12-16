@@ -8,6 +8,7 @@ interface Env {
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
   OPENAI_JSON_MODE?: string
+  OPENAI_AUTH_MODE?: string
   UPSTREAM_TIMEOUT_MS?: string
   AI_MOCK?: string
   ALLOWED_ORIGINS?: string
@@ -73,6 +74,19 @@ function upstreamTimeoutMs(env: Env): number {
   const parsed = Number(raw)
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_UPSTREAM_TIMEOUT_MS
   return Math.min(MAX_UPSTREAM_TIMEOUT_MS, Math.max(MIN_UPSTREAM_TIMEOUT_MS, Math.round(parsed)))
+}
+
+type UpstreamAuthMode = 'bearer' | 'none'
+
+function upstreamAuthMode(env: Env): UpstreamAuthMode {
+  return (env.OPENAI_AUTH_MODE || '').trim().toLowerCase() === 'none' ? 'none' : 'bearer'
+}
+
+function hasLiveUpstreamConfig(env: Env): boolean {
+  if (upstreamAuthMode(env) === 'none') {
+    return Boolean((env.OPENAI_BASE_URL || '').trim() && (env.OPENAI_MODEL || '').trim())
+  }
+  return Boolean((env.OPENAI_API_KEY || '').trim())
 }
 
 function upstreamErrorStatus(code: string): number {
@@ -737,6 +751,7 @@ async function handleLive(
   if (requestSignal?.aborted) {
     return errorResponse('aborted', 'Request aborted', 499, cors)
   }
+  const authMode = upstreamAuthMode(env)
   const apiKey = (env.OPENAI_API_KEY || '').trim()
   const model = (env.OPENAI_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini'
   const meta = { mode: 'live', model, mock: false }
@@ -785,13 +800,16 @@ async function handleLive(
   }
   let upstream: Response
   try {
+    const upstreamHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: payload.stream ? 'text/event-stream' : 'application/json'
+    }
+    if (authMode === 'bearer') {
+      upstreamHeaders.Authorization = `Bearer ${apiKey}`
+    }
     upstream = await fetch(upstreamUrl(env), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: payload.stream ? 'text/event-stream' : 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
+      headers: upstreamHeaders,
       body: JSON.stringify(upstreamBody),
       signal: abortController.signal
     })
@@ -1011,7 +1029,7 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   }
 
   const mock = env.AI_MOCK === '1'
-  if (!mock && !(env.OPENAI_API_KEY || '').trim()) {
+  if (!mock && !hasLiveUpstreamConfig(env)) {
     return errorResponse('no_key', 'AI service is not configured', 503, cors)
   }
 
@@ -1071,7 +1089,7 @@ const worker = {
         {
           ok: true,
           mode: mock ? 'mock' : 'live',
-          configured: mock ? true : Boolean((env.OPENAI_API_KEY || '').trim()),
+          configured: mock ? true : hasLiveUpstreamConfig(env),
           model: mock ? 'mock' : (env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
           rateLimit: Boolean(env.AI_RATE_LIMITER),
           time: new Date().toISOString()

@@ -1,8 +1,11 @@
 # Copy to .dev.vars for local development (never commit .dev.vars).
 # Keep AI_MOCK=1 for a no-key local demo. Set AI_MOCK=0 and OPENAI_API_KEY to test a real upstream.
+# OPENAI_AUTH_MODE defaults to bearer; set it to none only for keyless local/anonymous test endpoints
+# or self-hosted upstreams without authentication (production real providers should keep bearer + secret).
 AI_MOCK=1
 # ALLOWED_ORIGINS=http://localhost:4321,http://127.0.0.1:4321
 # UPSTREAM_TIMEOUT_MS=45000
+# OPENAI_AUTH_MODE=bearer
 
 # Live upstream example A — OpenRouter free models:
 # AI_MOCK=0
@@ -24,5 +27,20 @@ AI_MOCK=1
 # OPENAI_MODEL=gpt-4o-mini
 # OPENAI_JSON_MODE=response_format
 # OPENAI_API_KEY=replace-with-your-key
+
+# Live upstream example D — keyless OpenAI-compatible endpoint for LOCAL/ANONYMOUS testing
+# or self-hosted no-auth endpoints only (never a production default; keep real providers on bearer + secret):
+# AI_MOCK=0
+# OPENAI_AUTH_MODE=none
+# OPENAI_BASE_URL=https://oai.endpoints.kepler.ai.cloud.ovh.net/v1
+# OPENAI_MODEL=Mistral-Small-3.2-24B-Instruct-2506
+# OPENAI_JSON_MODE=off
+# OVHcloud AI Endpoints anonymous endpoint: no Authorization header (sending Bearer returns 403).
+# Limits are strict and can change: measured anonymous quota was 1 request per IP/model/year
+# (x-ratelimit-limit-year: 1; later requests get 429 with a retry-after until 2027-01-01).
+# Switch models rather than retrying the same model. Third-party test service without SLA;
+# only send public blog content and harmless prompts. Use OPENAI_AUTH_MODE=none for other keyless endpoints.
+#
+# Do NOT set OPENAI_AUTH_MODE=none in production wrangler*.jsonc for real providers.
 
 # Put the real key in production with: wrangler secret put OPENAI_API_KEY
