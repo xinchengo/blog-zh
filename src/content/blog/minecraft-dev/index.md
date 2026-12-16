@@ -11,7 +11,7 @@ draft: false
 
 本文是我尝试 Minecraft 开发的笔记，我的目标很简单，从从单纯的新增方块，新增实体，一直到能够在 Minecraft 里面完成我大部分工作，即，如果能在 Minecraft 中运行像 Kitty 或 Alacritty 之类的终端，那我就能够在 Minecraft 中完成我大部分平时学习、休闲需要做到的任务了。
 
-:::tip{title="现在情况"}
+:::tip[现在情况]
 
 :::
 

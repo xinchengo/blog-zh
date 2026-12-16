@@ -9,7 +9,7 @@ language: 'zh'
 draft: false
 ---
 
-:::caution{title="本文正在编写中，并且可能长时间处于这一状态"}
+:::caution[本文正在编写中，并且可能长时间处于这一状态]
 
 :::
 

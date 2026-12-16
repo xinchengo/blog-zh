@@ -40,13 +40,11 @@ pnpm pure new -f "文章标题"
 - 提示框和折叠块使用 remark-directive：
 
 ```md
-:::note{title="标题"}
+:::note[标题]
 内容
 :::
 
-:::details{title="展开查看"}
-内容
-:::
+可选类型：`note`、`tip`、`caution`、`danger`
 ```
 
 - `src/site.config.ts`：站点配置

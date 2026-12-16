@@ -9,11 +9,11 @@ language: 'zh'
 draft: false
 ---
 
-:::caution{title="本文正在编写中"}
+:::caution[本文正在编写中]
 
 :::
 
-:::note{title="声明"}
+:::note[声明]
 
 由于该文章为本人大一时为[“科学与社会”研讨课](https://www.teach.ustc.edu.cn/?attachment_id=17309)学习需要而创作。由于作者才疏学浅，在严谨性上可能存在缺陷。
 

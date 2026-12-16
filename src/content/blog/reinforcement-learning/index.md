@@ -16,7 +16,7 @@ draft: false
 
 今年《人工智能与机器学习基础》课程的大作业的主题正好也是强化学习，我觉得能趁这一次大作业把强化学习的原理弄懂也是一件很不错的事情。
 
-:::note{title="关于该文章的完成程度与事实性错误"}
+:::note[关于该文章的完成程度与事实性错误]
 
 该文章中的 SARSA 算法部分事实上应为 TD(0) 算法，可能还会存在一些其他的事实性错误，请谨慎阅读。
 
@@ -24,13 +24,13 @@ draft: false
 
 :::
 
-:::note{title="Further improvement"}
+:::note[Further improvement]
 
 I have [discussed](https://chatgpt.com/share/696e3856-f39c-8001-9dc4-dfc2e67a8d41) this blog with ChatGPT and it listed several areas for improvement, this serves as the guideline of improving this article.
 
 :::
 
-:::tip{title="About the use of AI in this article"}
+:::tip[About the use of AI in this article]
 
 The contents, although not directly copied from, are largely based on my conversations with [ChatGPT](https://chatgpt.com), with the conversation links listed below:
 

@@ -1,0 +1,65 @@
+---
+layout: '@/layouts/IndividualPage.astro'
+title: '关于'
+description: '铝行者一号，中国科学技术大学少年班学院 24 级（2400）人工智能专业本科生。'
+---
+
+import { Button, Timeline } from 'astro-pure/user'
+import ToolSection from '@/components/about/ToolSection.astro'
+import Substats from '@/components/about/Substats.astro'
+
+## 关于我
+
+> 采三秀兮于山间，石磊磊兮葛蔓蔓。
+
+我是**铝行者1号**，关于为什么使用这个昵称，主要是因为在学校打 RoboGame 接触过铝型材，而我姓名的拼音首字母正好又是 `lxc` 三个字。
+
+我来自中国科学技术大学（[USTC](https://www.ustc.edu.cn/)）少年班学院（[SGY](https://sgy.ustc.edu.cn/)）2024 级人工智能专业。
+
+在有的网站（如 [Github](https://github.com/xinchengo/), [Codeforces](https://codeforces.com/profile/xinchengo)）上，我的 ID 是 `xinchengo`；这是一个远古的时候爸妈给我起的昵称。
+
+## 社交网络
+
+<Substats
+  stats={[
+    {
+      platform: 'GitHub',
+      icon: 'github',
+      link: 'https://github.com/xinchengo/',
+      text: 'followers',
+      api: 'github/xinchengo'
+    }
+  ]}
+/>
+
+<div className='flex flex-wrap gap-2'>
+
+<Button title='GitHub' href='https://github.com/xinchengo/' target='_blank' variant='pill' />
+<Button title='OIerDb' href='https://oier.baoshuo.dev/oier/103091' target='_blank' variant='pill' />
+<Button title='RSS' href='/rss.xml' variant='pill' />
+
+</div>
+
+## 关于博客
+
+<Timeline
+  events={[
+    {
+      date: '2026-12',
+      content:
+        '将博客从 MkDocs / ProperDocs 迁移到 Astro Theme Pure，并启用新域名 <a href="https://al7ex.top">al7ex.top</a>。'
+    },
+    {
+      date: '2025-12',
+      content:
+        '开始比较认真地维护这个博客，虽然到暑假就没怎么坚持了。'
+    }
+  ]}
+/>
+
+## 友链
+
+- [Bauklotze's World](https://www.bauklotze.top/)
+- [Mirawind's Blog](https://mirawind.vercel.app/)
+
+更多友链见 [Links](/links)。

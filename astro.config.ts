@@ -6,7 +6,7 @@ import remarkMath from 'remark-math'
 
 // Local integrations
 import rehypeAutolinkHeadings from './src/plugins/rehype-auto-link-headings.ts'
-import remarkAdmonitions from './src/plugins/remark-admonitions.ts'
+import remarkPureAsides from './src/plugins/remark-pure-asides.ts'
 // Local remark plugins
 import remarkArithmatex from './src/plugins/remark-arithmatex.ts'
 // Shiki
@@ -57,7 +57,7 @@ export default defineConfig({
 
   // [Markdown]
   markdown: {
-    remarkPlugins: [remarkMath, remarkDirective, remarkAdmonitions, remarkArithmatex],
+    remarkPlugins: [remarkMath, remarkDirective, remarkPureAsides, remarkArithmatex],
     rehypePlugins: [
       rehypeHeadingIds,
       [

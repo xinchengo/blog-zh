@@ -9,11 +9,11 @@ language: 'zh'
 draft: false
 ---
 
-:::caution{title="本文正在编写中"}
+:::caution[本文正在编写中]
 
 :::
 
-:::note{title="声明"}
+:::note[声明]
 
 由于该文章为本人大一时为[“科学与社会”研讨课](https://www.teach.ustc.edu.cn/?attachment_id=17309)学习需要而创作。由于作者才疏学浅，在严谨性上可能存在缺陷。
 
@@ -27,7 +27,7 @@ draft: false
 
 ## 使用 Diffusers 进行文生图
 
-:::note{title="声明"}
+:::note[声明]
 
 如果你想要进行的是 AI 绘画，而后续不想与 Hugging Face 打太多交道，也不想训练自己的模型，那么 [Comfy UI](https://github.com/comfyanonymous/ComfyUI) 是一个更好的选择，请直接学习它，忽略本教程。
 
@@ -45,7 +45,7 @@ Hugging Face 的官网给出了一部详细的 [Diffusers 库使用教程](https
 
 Pipeline 是 Diffusers 库为我们方便运行各种模型（不限于文生图模型）提供的一个有用的工具。以下大部分内容翻译自[官方教程的《概览》部分](https://huggingface.co/docs/diffusers/quicktour)，如果想对 Pipeline 有更深的了解可以参考这个 [Google Colab](https://colab.research.google.com/github/huggingface/notebooks/blob/main/diffusers/diffusers_intro.ipynb)。
 
-:::caution{title="请注意您的显卡内存"}
+:::caution[请注意您的显卡内存]
 
 以下示例要求 **8 GB 及以上**的显卡内存才能正常运行！如果你的显卡内存低于这个值，请移步下一节。
 
@@ -62,7 +62,7 @@ image = pipeline("An image of a squirrel in Picasso style").images[0]
 image
 ```
 
-:::details{title="一张生成结果"}
+:::note[一张生成结果]
 
 ![生成结果](/images/posts/20250204.png)
 
@@ -102,7 +102,7 @@ image = pipeline("An image of a squirrel in Picasso style").images[0]
 image
 ```
 
-:::details{title="一张生成结果"}
+:::note[一张生成结果]
 
 ![生成结果](/images/posts/20250204-2.png)
 
@@ -124,12 +124,12 @@ image
 
 ## 微调模型和上传自己的模型
 
-:::caution{title="此处内容待完成"}
+:::caution[此处内容待完成]
 
 :::
 
 ## Hugging Face CLI
 
-:::caution{title="此处内容待完成"}
+:::caution[此处内容待完成]
 
 :::

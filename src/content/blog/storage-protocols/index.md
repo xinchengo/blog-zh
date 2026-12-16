@@ -36,7 +36,7 @@ ATA uses a **task-file/register model**—whose essence is, prepare the appropri
  - In PATA (Parallel ATA), the registers are literally IO ports;
  - In SATA (Serialized ATA), the registers are *virtual* memory addresses (named *memory mapped IO*, MMIO) managed by AHCI host controller, which communicates with the actual device.
 
-:::details{title="MMIO"}
+:::note[MMIO]
 
 The sense of *registers* here is analogous to keyboard registers of LC3 in *Introduction to Computing Systems*.
 
@@ -81,7 +81,7 @@ Examples of ATA commands:
 | `STANDBY`                 | `0xE2`      | enter standby mode                                                                       |
 
 
-:::details{title="SMART"}
+:::note[SMART]
 
 SMART (Self-Monitoring, Analysis and Reporting Technology)—collection of diagnostic features of disks.
 
@@ -217,7 +217,7 @@ Then in the `targetcli` (see `man targetcli` for meaning):
 /iscsi/iqn.2026-11.example.lab:target1/tpg1/luns create /backstores/fileio/labdisk
 ```
 
-:::details{title="提示"}
+:::note[提示]
 
 `backstore`s are different kinds of local storage resources used to "back" the SCSI devices, `fileio` uses a local file as backend.
 

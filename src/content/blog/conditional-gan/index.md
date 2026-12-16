@@ -9,11 +9,11 @@ language: 'zh'
 draft: false
 ---
 
-:::caution{title="本文正在编写中"}
+:::caution[本文正在编写中]
 
 :::
 
-:::note{title="声明"}
+:::note[声明]
 
 由于该文章为本人大一时为[“科学与社会”研讨课](https://www.teach.ustc.edu.cn/?attachment_id=17309)学习需要而创作。由于作者才疏学浅，在严谨性上可能存在缺陷。
 
@@ -103,7 +103,7 @@ Wasserstein GAN 旨在解决的就是**梯度消失**和**模式坍缩**这两�
 
 ### 概率密度方法与参数化方法
 
-:::note{title="以下部分内容使用 Deepseek 翻译"}
+:::note[以下部分内容使用 Deepseek 翻译]
 
 由于本人对一些数学名词的正确翻译并不熟悉，以下部分内容使用 [DeepSeek](https://chat.deepseek.com/) 翻译。可能存在一些名词上的不严谨。
 
@@ -209,7 +209,7 @@ Wasserstein GAN 最小化的目标就是（近似的）Wasserstein 距离，这�
    \end{aligned}
    $$
 
-:::caution{title="此处证明待完成"}
+:::caution[此处证明待完成]
 
 :::
 
@@ -233,7 +233,7 @@ $$
 
 ## WGAN-GP 的实现
 
-:::tip{title="本文参考 Keras 官网的教程"}
+:::tip[本文参考 Keras 官网的教程]
 
 本文只记录作者在实现 [WGAN-GP](https://arxiv.org/abs/1704.00028) 过程中的**一些想法和体会**，以及在实现上与原教程不同的地方。原教程是一篇非常优秀的教程，如果想要系统地学习如何实现 WGAN-GP，建议从原教程而不是我浅薄的见解入手。
 

@@ -23,7 +23,7 @@ draft: false
 
 ## Nvidia 显卡
 
-:::note{title="HyDE 的提醒"}
+:::note[HyDE 的提醒]
 
 HyDE 在有 NVidia 显卡的电脑上会自动完成下面的配置，无需手动操作。
 
