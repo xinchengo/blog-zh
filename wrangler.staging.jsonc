@@ -1,0 +1,30 @@
+{
+  // Staging Worker: used only for non-main deployment tests; never touches production `blog-zh`.
+  "name": "blog-zh-ai-staging",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Zero-key smoke test by default. Before a real LLM test, remove AI_MOCK (or set "0")
+    // and replace the provider vars below.
+    "AI_MOCK": "1",
+    "OPENAI_BASE_URL": "https://api.openai.com/v1",
+    "OPENAI_MODEL": "gpt-4o-mini",
+    "OPENAI_JSON_MODE": "response_format"
+  },
+  "ratelimits": [
+    {
+      "name": "AI_RATE_LIMITER",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ]
+}

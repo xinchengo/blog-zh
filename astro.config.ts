@@ -31,6 +31,16 @@ export default defineConfig({
   trailingSlash: 'never',
   // root: './my-project-directory',
   server: { host: true },
+  vite: {
+    server: {
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8787',
+          changeOrigin: true
+        }
+      }
+    }
+  },
   // https://docs.astro.build/en/guides/prefetch/
   prefetch: {
     defaultStrategy: 'viewport'

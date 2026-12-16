@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development (never commit .dev.vars).
+# Keep AI_MOCK=1 for a no-key local demo. Set AI_MOCK=0 and OPENAI_API_KEY to test a real upstream.
+AI_MOCK=1
+# ALLOWED_ORIGINS=http://localhost:4321,http://127.0.0.1:4321
+
+# Live upstream example (OpenAI-compatible):
+# AI_MOCK=0
+# OPENAI_BASE_URL=https://api.openai.com/v1
+# OPENAI_MODEL=gpt-4o-mini
+# OPENAI_API_KEY=replace-with-your-key
+# OPENAI_JSON_MODE=response_format
+# Put the real key in production with: wrangler secret put OPENAI_API_KEY
