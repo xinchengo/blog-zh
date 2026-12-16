@@ -13,11 +13,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        run: npm install -g pnpm@10
+
       - name: Install dependencies
-        run: npx --yes pnpm@10 install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build site
-        run: npx --yes pnpm@10 build
+        run: pnpm build
 
       - name: Deploy to Cloudflare Workers Static Assets
         env:
