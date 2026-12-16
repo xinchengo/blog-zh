@@ -1,4 +1,4 @@
-# 铝行车
+# 铝行车空间
 
 基于 [Astro](https://astro.build/) 和 [Astro Theme Pure](https://github.com/cworld1/astro-theme-pure) 搭建的中文博客。
 

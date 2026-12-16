@@ -9,7 +9,7 @@ import PageLayout from '@/layouts/BaseLayout.astro'
 import Section from '@/components/home/Section.astro'
 import config from '@/site-config'
 
-const MAX_POSTS = 10
+const MAX_POSTS = 4
 const allPostsByDate = sortMDByDate(await getBlogCollection()).slice(0, MAX_POSTS)
 
 const imagePath = config.logo.src
@@ -57,7 +57,7 @@ if (!images[imagePath])
     <div id='content' class='animate flex flex-col gap-y-10 md:w-4/5 lg:w-5/6'>
       <Section title='About'>
         <p class='text-muted-foreground'>
-          我是铝行者一号（xinchengo），中国科学技术大学少年班学院 24 级人工智能专业本科生。前 OIer，来自武汉。这里记录我的课程笔记、技术折腾与一些随想。
+          我是铝行者1号（xinchengo），中国科学技术大学少年班学院 24 级人工智能专业本科生。前 OIer，来自武汉。这里记录我的课程笔记、技术折腾与一些随想。
         </p>
         <Button title='More about me' class='w-fit self-end' href='/about' variant='ahead' />
       </Section>

@@ -31,10 +31,12 @@ const socialImageURL = new URL(ogImage ? ogImage : config.socialCard, Astro.url)
 <link rel='manifest' href='/favicon/site.webmanifest' />
 
 {/* Font preloads */}
-<Font cssVariable='--font-satoshi' preload={[{ subset: 'latin', style: 'normal' }]} />
+<Font cssVariable='--font-inter' preload={[{ subset: 'latin', style: 'normal' }]} />
 <style>
   body {
-    font-family: var(--font-satoshi);
+    font-family:
+      var(--font-inter),
+      'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   }
 </style>
 
