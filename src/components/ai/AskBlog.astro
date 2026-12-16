@@ -58,6 +58,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
           <button class='ask-submit' type='submit' data-submit>提问</button>
         </form>
         <p class='ask-status' data-status role='status' aria-live='polite'></p>
+        <div class='ask-actions'>
+          <button type='button' class='ask-reset' data-stop hidden>停止生成</button>
+          <button type='button' class='ask-reset' data-retry hidden>重试</button>
+        </div>
 
         <div class='ask-thread' data-thread hidden>
           <div class='ask-msgs' data-msgs></div>
@@ -283,6 +287,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
   }
   .ask-status:empty {
     display: none;
+  }
+  .ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-top: 0.4rem;
   }
   .ask-thread {
     margin-top: 0.9rem;
@@ -511,6 +521,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private msgs!: HTMLElement
     private sources!: HTMLElement
     private resetBtn!: HTMLButtonElement
+    private stopBtn!: HTMLButtonElement
+    private retryBtn!: HTMLButtonElement
     private badge!: HTMLElement
     private history: HistoryItem[] = []
     private busy = false
@@ -520,6 +532,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private pagefind: PagefindModule | null = null
     private pagefindLoaded = false
     private llmsFull: Promise<string> | null = null
+    private failure: { question: string; wrap: HTMLElement | null } | null = null
+    private activeRun: { question: string; wrap: HTMLElement | null } | null = null
 
     connectedCallback() {
       if (this.dataset.ready === '1') return
@@ -535,6 +549,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.msgs = this.querySelector<HTMLElement>('[data-msgs]')!
       this.sources = this.querySelector<HTMLElement>('[data-sources]')!
       this.resetBtn = this.querySelector<HTMLButtonElement>('[data-reset]')!
+      this.stopBtn = this.querySelector<HTMLButtonElement>('[data-stop]')!
+      this.retryBtn = this.querySelector<HTMLButtonElement>('[data-retry]')!
       this.badge = this.querySelector<HTMLElement>('[data-badge]')!
       this.base = (document.documentElement.dataset.base || '/').replace(/\/?$/, '/')
       if (!this.base.startsWith('/')) this.base = '/' + this.base
@@ -544,6 +560,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.dialog.close()
       )
       this.resetBtn.addEventListener('click', () => this.reset())
+      this.stopBtn.addEventListener('click', () => this.stop())
+      this.retryBtn.addEventListener('click', () => this.retry())
       this.form.addEventListener('submit', (event) => {
         event.preventDefault()
         void this.run()
@@ -551,7 +569,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.dialog.addEventListener('click', (event) => {
         if (event.target === this.dialog) this.dialog.close()
       })
-      this.dialog.addEventListener('close', () => this.cancelActive())
+      this.dialog.addEventListener('close', () => {
+        if (this.busy) this.stop()
+        else this.cancelActive()
+      })
       document.addEventListener('keydown', (event) => {
         if ((event.ctrlKey || event.metaKey) && event.key === '/') {
           event.preventDefault()
@@ -575,23 +596,58 @@ const aiConfig = defineAiConfig(Astro.props.config)
       if (meta.mock) this.badge.textContent = 'Mock 演示'
     }
 
-    private cancelActive() {
+    private updateActions() {
+      this.stopBtn.hidden = !this.busy
+      this.retryBtn.hidden = this.busy || !this.failure
+    }
+
+    private setFailure(failure: { question: string; wrap: HTMLElement | null } | null) {
+      this.failure = failure
+      this.updateActions()
+    }
+
+    private setBusy(busy: boolean) {
+      this.busy = busy
+      this.updateActions()
+    }
+
+    private cancelActive(stopped = false) {
       const wasBusy = this.busy
       this.seq += 1
       this.controller?.abort()
       this.controller = null
       this.busy = false
+      this.activeRun = null
       this.msgs
         .querySelectorAll<HTMLElement>('.is-streaming')
         .forEach((el) => el.classList.remove('is-streaming'))
       this.input.disabled = false
       this.submit.disabled = false
       this.submit.textContent = '提问'
-      if (wasBusy) this.setStatus('已停止。')
+      if (wasBusy && stopped) this.setStatus('已停止。')
+      this.updateActions()
+    }
+
+    private stop() {
+      if (!this.busy) return
+      const failure = this.activeRun
+        ? { question: this.activeRun.question, wrap: this.activeRun.wrap }
+        : null
+      this.cancelActive(true)
+      if (failure) this.setFailure(failure)
+    }
+
+    private retry() {
+      if (this.busy) return
+      const failure = this.failure
+      if (!failure) return
+      this.setFailure(null)
+      void this.run(failure.question, { wrap: failure.wrap })
     }
 
     private reset() {
       this.cancelActive()
+      this.setFailure(null)
       this.history = []
       this.msgs.replaceChildren()
       this.sources.replaceChildren()
@@ -751,14 +807,20 @@ const aiConfig = defineAiConfig(Astro.props.config)
       return this.retrieveFromLlms(kws)
     }
 
-    private async run() {
-      const question = this.input.value.trim()
+    private async run(questionOverride?: string, retry?: { wrap: HTMLElement | null }) {
+      const isRetry = retry !== undefined
+      const question = (questionOverride ?? this.input.value).trim()
       if (!question || this.busy) return
 
       this.cancelActive()
+      this.setFailure(null)
+      if (isRetry) {
+        retry?.wrap?.remove()
+        this.input.value = question
+      }
       this.controller = new AbortController()
       const signal = this.controller.signal
-      this.busy = true
+      this.setBusy(true)
       this.seq += 1
       const runId = this.seq
 
@@ -771,9 +833,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.submit.disabled = true
       this.submit.textContent = '思考中…'
 
-      this.appendMessage('user', question)
+      if (!isRetry) this.appendMessage('user', question)
       const bubble = this.appendMessage('assistant', '')
+      const wrap = bubble.closest('.ask-msg') as HTMLElement | null
       bubble.classList.add('is-streaming')
+      this.activeRun = { question, wrap }
       this.scrollToBottomSoon()
 
       try {
@@ -839,13 +903,16 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.scrollToBottomSoon()
       } catch (error) {
         if (runId !== this.seq) return
-        if (!bubble.textContent) bubble.closest('.ask-msg')?.remove()
+        const hasPartial = Boolean(bubble.textContent)
+        if (!hasPartial) wrap?.remove()
         this.setStatus(errorText(error), true)
+        this.setFailure({ question, wrap: hasPartial ? wrap : null })
       } finally {
         if (runId === this.seq) {
           bubble.classList.remove('is-streaming')
-          this.busy = false
+          this.setBusy(false)
           this.controller = null
+          this.activeRun = null
           this.input.disabled = false
           this.submit.disabled = false
           this.submit.textContent = '提问'

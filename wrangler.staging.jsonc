@@ -1,5 +1,8 @@
 {
   // Staging Worker: used only for non-main deployment tests; never touches production `blog-zh`.
+  // Keep AI_MOCK=1 for a zero-key smoke test. For a real LLM test, remove AI_MOCK (or set "0")
+  // and fill the provider vars below; then put OPENAI_API_KEY as a Worker secret:
+  //   npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc
   "name": "blog-zh-ai-staging",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-16",
@@ -11,7 +14,7 @@
   },
   "vars": {
     // Zero-key smoke test by default. Before a real LLM test, remove AI_MOCK (or set "0")
-    // and replace the provider vars below.
+    // and replace the provider vars below (examples: templates/providers/*.wrangler-vars.jsonc).
     "AI_MOCK": "1",
     "OPENAI_BASE_URL": "https://api.openai.com/v1",
     "OPENAI_MODEL": "gpt-4o-mini",

@@ -1,29 +1,30 @@
 # blog-zh AI 集成说明（`feat/astro-ai` 分支）
 
-本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），尚未 push、未部署、未改线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（本地 commit `dd2ce8c`）。
+本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），尚未 push、未部署、未改线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（本地 `main`）。完整上线步骤见 `docs/AI_GO_LIVE.md`。
 
 ## 改动概览
 
-- 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。
-- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。
+- 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。支持流式 **停止生成** 与失败/停止后的 **重试**（不重复用户消息、保留部分输出提示），缺失终止标记时显示「连接中断，回答可能不完整，请重试。」。
+- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、客户端 abort 取消上游读取。
 - 部署：`wrangler.jsonc`（生产 Worker `blog-zh`，保留原线上 Worker 名）+ `wrangler.staging.jsonc`（测试 Worker `blog-zh-ai-staging`，与生产隔离）。
 - CI：`deploy.yml` 增加仅 main 可执行的生产保护和可选的 `OPENAI_API_KEY` secret 同步步骤；新增 `deploy-staging.yml` 在 `feat/astro-ai` push 或手动触发时只部署 staging Worker。
 
 ### 文件清单
 
 - `src/ai.config.ts`：站点默认配置 + `defineAiConfig(overrides)` 合并函数（组件支持 `config` prop 覆盖）。
-- `src/scripts/ai.ts`：同源 `ask()`、SSE 解析、错误文案、`sessionStorage` 缓存。
-- `src/components/ai/PostAiTools.astro`、`AskBlog.astro`：两项文章内功能与站内问答浮层。
+- `src/scripts/ai.ts`：同源 `ask()`、SSE 解析（跳过 keepalive 注释、处理分片、缺失终止标记识别）、错误文案、`sessionStorage` 缓存。
+- `src/components/ai/PostAiTools.astro`、`AskBlog.astro`：两项文章内功能与站内问答浮层；停止生成/重试按钮与状态处理。
 - `src/layouts/BaseLayout.astro` / `src/layouts/BlogPost.astro`：挂载 `<AskBlog />` 与 `<PostAiTools title={title} slot='header' />`。
 - `src/pages/llms.txt.ts`、`src/pages/llms-full.txt.ts`：站点索引与全文（`AskBlog` 回退数据；origin 用 `context.site` / 请求 URL，不硬编码域名）。
-- `worker/index.ts`：Worker 代理（校验、限流、Mock、OpenAI SSE/JSON 转换、错误映射）。
-- `wrangler.jsonc`：生产配置，`name: "blog-zh"`，`main`、`assets.binding: "ASSETS"`、`run_worker_first: ["/api/*"]`、`AI_RATE_LIMITER`（namespace_id `2001`，20 次/60 秒）、非敏感 vars。
+- `worker/index.ts`：Worker 代理（校验、限流、Mock、OpenAI SSE/JSON 转换、错误分类映射、连接/空闲超时、abort 传播）。
+- `wrangler.jsonc`：生产配置，`name: "blog-zh"`，`main`、`assets.binding: "ASSETS"`、`run_worker_first: ["/api/*"]`、`AI_RATE_LIMITER`（namespace_id `2001`，20 次/60 秒）、非敏感 vars（含 OpenRouter/CF Workers AI 示例注释）。
 - `wrangler.staging.jsonc`：staging 配置，`name: "blog-zh-ai-staging"`，rate limiter namespace_id `2002`；默认 `AI_MOCK: "1"` 用于无 Key 冒烟（接真实 LLM 前必须删除该 var）。
 - `.forgejo/workflows/deploy.yml`：原 push main 工作流 + `if: github.ref == 'refs/heads/main'` 保护 + 可选 secret 同步步骤（保持原明文 `CLOUDFLARE_ACCOUNT_ID` 与 `secrets.CLOUDFLARE_API_TOKEN`）。
 - `.forgejo/workflows/deploy-staging.yml`：push `feat/astro-ai` 或 `workflow_dispatch` 时只部署 `wrangler.staging.jsonc` → `blog-zh-ai-staging`。
 - `astro.config.ts`：仅新增开发期 `vite.server.proxy['/api'] -> http://127.0.0.1:8787`。
 - `.gitignore`：已有 `.dev.vars` / `.wrangler/` 忽略，新增保留 `!.dev.vars.example`。
-- `.dev.vars.example`、`LICENSE-ASTRO-AI-STARTER`、`THIRD_PARTY_NOTICES.md`、`scripts/*`：本地样例、上游 MIT 许可与测试脚本。
+- `docs/AI_GO_LIVE.md`：上线手册（Forgejo token 权限、新建插件仓库、push feat 分支不碰 main、staging 部署与真实 LLM 流式验证、生产 gate/回滚、错误排查）。
+- `.dev.vars.example`、`LICENSE-ASTRO-AI-STARTER`、`THIRD_PARTY_NOTICES.md`、`scripts/*`：本地样例、上游 MIT 许可与测试脚本（含 `worker-unit-test.mjs`、`ai-client-unit-test.mjs`、`config-unit-test.mjs`、`mock-upstream.mjs`、`browser-smoke.cjs`、`browser-states.cjs`、`go-live-preflight.mjs`、`ts-extension-loader.mjs`）。
 
 ## 环境变量与绑定
 
@@ -33,12 +34,15 @@
 | `OPENAI_BASE_URL` | `wrangler.jsonc` / `wrangler.staging.jsonc` vars | OpenAI-compatible 上游 base（如 `https://api.openai.com/v1`、`https://openrouter.ai/api/v1`、`https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1`）；自动补 `/chat/completions`，也可填完整地址 |
 | `OPENAI_MODEL` | vars | 上游模型 ID |
 | `OPENAI_JSON_MODE` | vars | `response_format`（默认）/`prompt`/`off`，上游不支持 JSON mode 时用 `prompt` 或 `off` |
+| `UPSTREAM_TIMEOUT_MS` | vars（可选） | 上游连接超时与 SSE 空闲超时（毫秒），默认 `45000`，夹取 `50..300000`；每收到 chunk/keepalive 重置空闲计时 |
 | `AI_MOCK` | 仅 staging / 本地 | `"1"` 无 Key 返回内置中文 Mock；**生产 `wrangler.jsonc` 不设置** |
 | `ALLOWED_ORIGINS` | 仅开发/预览 | 逗号分隔额外 Origin（如 `http://localhost:4321,http://127.0.0.1:4321`） |
 | `ASSETS` | `assets.binding` | 同 Worker 托管 `dist/` |
 | `AI_RATE_LIMITER` | `ratelimits` | 每 IP 20 次/60 秒（近似限流） |
 
-请求限制：body ≤64KB、prompt ≤2000 字符、input ≤32000、system ≤4000、history ≤8 条 ×4000、maxTokens 64..1024、上游超时 45 秒；错误映射不返回上游 body/Key。
+请求限制：body ≤64KB、prompt ≤2000 字符、input ≤32000、system ≤4000、history ≤8 条 ×4000、maxTokens 64..1024、上游连接/空闲超时默认 45 秒（可调）；错误映射不返回上游 body/Key。前端错误码包含 `upstream_auth`、`upstream_rate_limited`、`upstream_timeout`、`upstream_unreachable`、`empty_response`、`stream_interrupted`、`stream_error` 等，均有固定中文提示。
+
+流式/错误行为简述：Worker 忽略 SSE 注释/keepalive、跨 chunk 缓冲、`[DONE]`/`finish_reason` 终止；流内 error/`finish_reason:"error"` 归一化为 `{type:"error",code}`；无终止标记 EOF 有文本→`upstream_unreachable`、无文本→`empty_response`；连接/空闲超时→`upstream_timeout`（504/SSE error）；客户端 abort/断开时 abort 上游 fetch 并 cancel reader。前端 `ask()` 在缺失 `done`/`[DONE]` 时有部分文本→`stream_interrupted`，否则 `empty_response`；预 abort 不发请求；流中 abort 保留部分输出。UI 停止/重试不重复用户消息、保留部分输出提示。
 
 ## 本地验证
 
@@ -52,10 +56,19 @@ CI=1 WRANGLER_SEND_METRICS=false npx --yes wrangler@4 dev --config wrangler.json
 
 # 单测与浏览器冒烟（Chromium 路径可按环境调整）
 node --experimental-strip-types scripts/config-unit-test.mjs
-node --experimental-strip-types scripts/worker-unit-test.mjs
+node --experimental-strip-types scripts/worker-unit-test.mjs     # 19 项
+node --experimental-strip-types scripts/ai-client-unit-test.mjs  # 9 项
 NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
   SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/result.json \
   node scripts/browser-smoke.cjs
+
+# UI 失败重试 / 停止生成重试（需 mock 上游 + live 模式 worker，8788）
+NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
+  BASE_URL=http://127.0.0.1:8788 SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/states.json \
+  node scripts/browser-states.cjs
+
+# 只读上线预检（不写文件/不 push/不打印 token；自动探测相邻插件目录）
+node scripts/go-live-preflight.mjs
 ```
 
 部署预检（不访问线上）：
@@ -66,6 +79,8 @@ npx --yes wrangler@4 deploy --dry-run --config wrangler.staging.jsonc --outdir /
 ```
 
 ## 部署测试方案（不碰 main）
+
+> 完整逐步命令、凭证/secret 名称、真实 LLM 验证与生产 gate/回滚见 **`docs/AI_GO_LIVE.md`**。以下为摘要。
 
 原则：`main` 只保留生产发布；所有测试先在 `feat/astro-ai` 分支和独立 staging Worker `blog-zh-ai-staging` 完成，确认后再由用户决定是否合并到 main。
 

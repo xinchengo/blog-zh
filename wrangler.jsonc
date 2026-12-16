@@ -10,10 +10,23 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    // Replace with your OpenAI-compatible provider (for example https://api.example.com/v1).
+    // Non-secret provider settings only. Never put OPENAI_API_KEY here;
+    // set it with: npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.jsonc
+    //
+    // OpenRouter free-model example (see templates/providers/openrouter.wrangler-vars.jsonc):
+    //   "OPENAI_BASE_URL": "https://openrouter.ai/api/v1",
+    //   "OPENAI_MODEL": "nvidia/nemotron-3.5-lightning:free",
+    //   "OPENAI_JSON_MODE": "off"
+    //
+    // Cloudflare Workers AI REST example (see templates/providers/cloudflare-workers-ai.wrangler-vars.jsonc):
+    //   "OPENAI_BASE_URL": "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+    //   "OPENAI_MODEL": "@cf/zai-org/glm-4.7-flash",
+    //   "OPENAI_JSON_MODE": "off"
     "OPENAI_BASE_URL": "https://api.openai.com/v1",
     "OPENAI_MODEL": "gpt-4o-mini",
-    "OPENAI_JSON_MODE": "response_format"
+    "OPENAI_JSON_MODE": "response_format",
+    // Optional: upstream connect timeout and SSE idle timeout in ms (default 45000, clamp 50..300000).
+    // "UPSTREAM_TIMEOUT_MS": "45000"
   },
   "ratelimits": [
     {

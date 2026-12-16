@@ -8,6 +8,7 @@ interface Env {
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
   OPENAI_JSON_MODE?: string
+  UPSTREAM_TIMEOUT_MS?: string
   AI_MOCK?: string
   ALLOWED_ORIGINS?: string
   AI_RATE_LIMITER?: RateLimitBinding
@@ -25,7 +26,10 @@ const MAX_HISTORY_CONTENT = 4000
 const MIN_MAX_TOKENS = 64
 const MAX_MAX_TOKENS = 1024
 const DEFAULT_MAX_TOKENS = 400
-const UPSTREAM_TIMEOUT_MS = 45000
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 45000
+const MIN_UPSTREAM_TIMEOUT_MS = 50
+const MAX_UPSTREAM_TIMEOUT_MS = 300000
+const MAX_UPSTREAM_ERROR_BYTES = 16384
 const MOCK_CHUNK_SIZE = 4
 const MOCK_CHUNK_DELAY_MS = 14
 
@@ -59,6 +63,151 @@ function errorResponse(
   extraHeaders: Record<string, string> = {}
 ): Response {
   return jsonResponse({ error: { code, message } }, status, extraHeaders)
+}
+
+function upstreamTimeoutMs(env: Env): number {
+  const raw = env.UPSTREAM_TIMEOUT_MS
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return DEFAULT_UPSTREAM_TIMEOUT_MS
+  }
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_UPSTREAM_TIMEOUT_MS
+  return Math.min(MAX_UPSTREAM_TIMEOUT_MS, Math.max(MIN_UPSTREAM_TIMEOUT_MS, Math.round(parsed)))
+}
+
+function upstreamErrorStatus(code: string): number {
+  if (code === 'upstream_rate_limited') return 503
+  if (code === 'upstream_timeout') return 504
+  return 502
+}
+
+function upstreamErrorMessage(code: string): string {
+  switch (code) {
+    case 'upstream_auth':
+      return 'Upstream AI authentication failed'
+    case 'upstream_rate_limited':
+      return 'Upstream AI rate limit reached'
+    case 'upstream_timeout':
+      return 'Upstream AI request timed out'
+    case 'upstream_unreachable':
+      return 'Unable to reach upstream AI service'
+    case 'empty_response':
+      return 'Upstream returned an empty response'
+    default:
+      return 'Upstream AI service returned an error'
+  }
+}
+
+function extractUpstreamError(payload: unknown): unknown {
+  if (!isRecord(payload)) return undefined
+  if (payload.error !== undefined) return payload.error
+  if (Array.isArray(payload.errors) && payload.errors.length) return payload.errors[0]
+  if (payload.success === false) return payload
+  return undefined
+}
+
+function classifyUpstreamError(detail: unknown): string {
+  if (isRecord(detail)) {
+    const rawCode = detail.code ?? detail.status ?? detail.status_code
+    const numericCode =
+      typeof rawCode === 'number'
+        ? rawCode
+        : typeof rawCode === 'string' && rawCode.trim()
+          ? Number(rawCode)
+          : NaN
+    const type = typeof detail.type === 'string' ? detail.type.toLowerCase() : ''
+    const message = typeof detail.message === 'string' ? detail.message.toLowerCase() : ''
+    if (
+      numericCode === 429 ||
+      type.includes('rate_limit') ||
+      type.includes('rate-limit') ||
+      message.includes('rate limit') ||
+      message.includes('too many requests') ||
+      message.includes('quota')
+    ) {
+      return 'upstream_rate_limited'
+    }
+    if (
+      numericCode === 401 ||
+      numericCode === 403 ||
+      type.includes('auth') ||
+      message.includes('unauthorized') ||
+      message.includes('invalid api key') ||
+      message.includes('authentication')
+    ) {
+      return 'upstream_auth'
+    }
+    if (
+      numericCode === 408 ||
+      numericCode === 504 ||
+      type.includes('timeout') ||
+      message.includes('timed out') ||
+      message.includes('timeout')
+    ) {
+      return 'upstream_timeout'
+    }
+  } else if (typeof detail === 'string') {
+    const lower = detail.toLowerCase()
+    if (lower.includes('rate limit') || lower.includes('quota')) return 'upstream_rate_limited'
+    if (lower.includes('unauthorized') || lower.includes('api key')) return 'upstream_auth'
+    if (lower.includes('timeout') || lower.includes('timed out')) return 'upstream_timeout'
+  }
+  return 'upstream_error'
+}
+
+function classifyHttpStatus(status: number, detail: unknown): string {
+  if (status === 401 || status === 403) return 'upstream_auth'
+  if (status === 429) return 'upstream_rate_limited'
+  if (status === 408 || status === 504) return 'upstream_timeout'
+  if (detail !== undefined) {
+    const classified = classifyUpstreamError(detail)
+    if (classified !== 'upstream_error') return classified
+  }
+  return 'upstream_error'
+}
+
+async function readUpstreamErrorDetail(response: Response): Promise<unknown> {
+  if (!response.body) return undefined
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < MAX_UPSTREAM_ERROR_BYTES) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value || !value.byteLength) continue
+      if (size + value.byteLength > MAX_UPSTREAM_ERROR_BYTES) {
+        chunks.push(value.slice(0, MAX_UPSTREAM_ERROR_BYTES - size))
+        size = MAX_UPSTREAM_ERROR_BYTES
+        break
+      }
+      chunks.push(value)
+      size += value.byteLength
+    }
+  } catch {
+  } finally {
+    try {
+      await reader.cancel()
+    } catch {}
+    try {
+      reader.releaseLock()
+    } catch {}
+  }
+  if (!chunks.length) return undefined
+  const merged = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(decoder.decode(merged))
+  } catch {
+    return undefined
+  }
+  const extracted = extractUpstreamError(parsed)
+  return extracted !== undefined ? extracted : parsed
 }
 
 function allowList(env: Env): Set<string> {
@@ -286,6 +435,7 @@ function mockSseResponse(
   extraHeaders: Record<string, string>
 ): Response {
   const chars = Array.from(text)
+  let cancelled = false
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: unknown) => {
@@ -294,20 +444,29 @@ function mockSseResponse(
       try {
         send({ type: 'meta', ...meta })
         for (let i = 0; i < chars.length; i += MOCK_CHUNK_SIZE) {
+          if (cancelled) return
           send({ type: 'delta', text: chars.slice(i, i + MOCK_CHUNK_SIZE).join('') })
           await sleep(MOCK_CHUNK_DELAY_MS)
         }
+        if (cancelled) return
         send({ type: 'done', text, ...meta })
         controller.enqueue(encoder.encode('data: [DONE]\n\n'))
       } catch {
-        try {
-          send({ type: 'error', code: 'stream_error', message: 'Stream failed' })
-        } catch {}
+        if (!cancelled) {
+          try {
+            send({ type: 'error', code: 'stream_error', message: 'Stream failed' })
+          } catch {}
+        }
       } finally {
-        try {
-          controller.close()
-        } catch {}
+        if (!cancelled) {
+          try {
+            controller.close()
+          } catch {}
+        }
       }
+    },
+    cancel() {
+      cancelled = true
     }
   })
   return new Response(stream, { headers: sseHeaders(extraHeaders) })
@@ -381,22 +540,58 @@ function transformUpstreamSse(
   meta: Record<string, unknown>,
   extraHeaders: Record<string, string>,
   abortController: AbortController,
-  timer: ReturnType<typeof setTimeout>
+  timeoutMs: number
 ): Response {
   const reader = upstream.body!.getReader()
+  let cancelledByClient = false
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  const clearIdle = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+  }
+
   const stream = new ReadableStream<Uint8Array>({
     async start(out) {
       let buffer = ''
       let fullText = ''
-      let finished = false
+      let closed = false
+      let sawFinishReason = false
       const send = (event: unknown) => {
         out.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
       }
+      const closeOut = () => {
+        try {
+          out.close()
+        } catch {}
+      }
       const finish = () => {
-        if (finished) return
-        finished = true
-        send({ type: 'done', text: fullText, ...meta })
-        out.enqueue(encoder.encode('data: [DONE]\n\n'))
+        if (closed) return
+        closed = true
+        clearIdle()
+        try {
+          send({ type: 'done', text: fullText, ...meta })
+          out.enqueue(encoder.encode('data: [DONE]\n\n'))
+        } catch {}
+        closeOut()
+      }
+      const fail = (code: string) => {
+        if (closed) return
+        closed = true
+        clearIdle()
+        try {
+          send({ type: 'error', code, message: upstreamErrorMessage(code) })
+        } catch {}
+        closeOut()
+      }
+      const armIdle = () => {
+        clearIdle()
+        idleTimer = setTimeout(() => {
+          if (closed) return
+          abortController.abort()
+          fail('upstream_timeout')
+        }, timeoutMs)
       }
       const processBlock = (block: string) => {
         const dataLines = block
@@ -416,7 +611,24 @@ function transformUpstreamSse(
         } catch {
           return
         }
-        if (isRecord(payload) && payload.error) throw new Error('upstream stream error')
+        const upstreamError = extractUpstreamError(payload)
+        if (upstreamError !== undefined) {
+          fail(classifyUpstreamError(upstreamError))
+          return
+        }
+        const choices = isRecord(payload) ? payload.choices : undefined
+        if (Array.isArray(choices)) {
+          for (const choice of choices) {
+            if (!isRecord(choice)) continue
+            if (choice.finish_reason === 'error' || choice.finish_reason === 'failed') {
+              fail(classifyUpstreamError(choice.error))
+              return
+            }
+            if (typeof choice.finish_reason === 'string' && choice.finish_reason) {
+              sawFinishReason = true
+            }
+          }
+        }
         const delta = extractContent(payload)
         if (delta) {
           fullText += delta
@@ -426,43 +638,50 @@ function transformUpstreamSse(
 
       try {
         send({ type: 'meta', ...meta })
-        while (!finished) {
+        armIdle()
+        while (!closed) {
           const { value, done } = await reader.read()
           if (done) break
+          armIdle()
           buffer += decoder.decode(value, { stream: true })
           let separator = /\r?\n\r?\n/.exec(buffer)
-          while (separator) {
+          while (separator && !closed) {
             const block = buffer.slice(0, separator.index)
             buffer = buffer.slice(separator.index + separator[0].length)
             processBlock(block)
-            if (finished) break
             separator = /\r?\n\r?\n/.exec(buffer)
           }
         }
-        if (!finished) {
+        if (!closed) {
           buffer += decoder.decode()
           if (buffer.trim()) processBlock(buffer)
         }
-        if (!finished) finish()
-        try {
-          out.close()
-        } catch {}
-      } catch {
-        if (!finished) {
-          try {
-            send({ type: 'error', code: 'upstream_error', message: 'Upstream stream failed' })
-            out.close()
-          } catch {}
+        if (!closed) {
+          if (sawFinishReason) finish()
+          else if (fullText) fail('upstream_unreachable')
+          else fail('empty_response')
+        }
+      } catch (error) {
+        if (!closed && !cancelledByClient) {
+          if (error instanceof Error && error.name === 'AbortError' && abortController.signal.aborted) {
+            fail('upstream_timeout')
+          } else {
+            fail('upstream_unreachable')
+          }
         }
       } finally {
-        clearTimeout(timer)
+        clearIdle()
+        try {
+          if (closed) await reader.cancel()
+        } catch {}
         try {
           reader.releaseLock()
         } catch {}
       }
     },
     cancel() {
-      clearTimeout(timer)
+      cancelledByClient = true
+      clearIdle()
       abortController.abort()
       reader.cancel().catch(() => {})
     }
@@ -509,8 +728,9 @@ async function handleLive(
     }
   }
 
+  const timeoutMs = upstreamTimeoutMs(env)
   const abortController = new AbortController()
-  const timer = setTimeout(() => abortController.abort(), UPSTREAM_TIMEOUT_MS)
+  const timer = setTimeout(() => abortController.abort(), timeoutMs)
   let upstream: Response
   try {
     upstream = await fetch(upstreamUrl(env), {
@@ -526,28 +746,22 @@ async function handleLive(
   } catch (error) {
     clearTimeout(timer)
     if (error instanceof Error && error.name === 'AbortError') {
-      return errorResponse('upstream_timeout', 'Upstream request timed out', 504, cors)
+      return errorResponse('upstream_timeout', upstreamErrorMessage('upstream_timeout'), 504, cors)
     }
-    return errorResponse('upstream_unreachable', 'Unable to reach upstream AI service', 502, cors)
+    return errorResponse('upstream_unreachable', upstreamErrorMessage('upstream_unreachable'), 502, cors)
   }
 
   if (!upstream.ok) {
     clearTimeout(timer)
-    try {
-      await upstream.body?.cancel()
-    } catch {}
-    if (upstream.status === 401 || upstream.status === 403) {
-      return errorResponse('upstream_auth', 'Upstream AI authentication failed', 502, cors)
-    }
-    if (upstream.status === 429) {
-      return errorResponse('upstream_rate_limited', 'Upstream AI rate limit reached', 503, cors)
-    }
-    return errorResponse('upstream_error', 'Upstream AI service returned an error', 502, cors)
+    const detail = await readUpstreamErrorDetail(upstream)
+    const code = classifyHttpStatus(upstream.status, detail)
+    return errorResponse(code, upstreamErrorMessage(code), upstreamErrorStatus(code), cors)
   }
 
   const contentType = upstream.headers.get('content-type') || ''
   if (payload.stream && contentType.includes('text/event-stream') && upstream.body) {
-    return transformUpstreamSse(upstream, meta, cors, abortController, timer)
+    clearTimeout(timer)
+    return transformUpstreamSse(upstream, meta, cors, abortController, timeoutMs)
   }
 
   let raw: string
@@ -556,7 +770,7 @@ async function handleLive(
   } catch (error) {
     clearTimeout(timer)
     if (error instanceof Error && error.name === 'AbortError') {
-      return errorResponse('upstream_timeout', 'Upstream request timed out', 504, cors)
+      return errorResponse('upstream_timeout', upstreamErrorMessage('upstream_timeout'), 504, cors)
     }
     return errorResponse('upstream_unreachable', 'Unable to read upstream response', 502, cors)
   } finally {
@@ -569,12 +783,14 @@ async function handleLive(
   } catch {
     return errorResponse('upstream_error', 'Upstream returned invalid JSON', 502, cors)
   }
-  if (isRecord(parsed) && parsed.error) {
-    return errorResponse('upstream_error', 'Upstream AI service returned an error', 502, cors)
+  const upstreamError = extractUpstreamError(parsed)
+  if (upstreamError !== undefined) {
+    const code = classifyUpstreamError(upstreamError)
+    return errorResponse(code, upstreamErrorMessage(code), upstreamErrorStatus(code), cors)
   }
   const text = extractContent(parsed)
   if (!text) {
-    return errorResponse('empty_response', 'Upstream returned an empty response', 502, cors)
+    return errorResponse('empty_response', upstreamErrorMessage('empty_response'), 502, cors)
   }
 
   if (payload.stream) {

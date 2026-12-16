@@ -1,0 +1,218 @@
+# blog-zh AI 上线手册（staging 优先，生产需确认）
+
+适用目录：`final/blog-zh/`（本地分支 `feat/astro-ai`，基线 `5979052`，远端 `origin = https://git.lixinchen.com/xinchengo/blog-zh.git`；本地 `main` 保持不动）。独立插件仓库：`astro-pure-ai/`（本地 `main`，目标远端 `https://git.lixinchen.com/xinchengo/astro-pure-ai.git`，待用户创建）。
+
+**原则**：只推特性分支与 staging，`main` 绝不直接 push/合并；生产上线必须等 staging 用真实 LLM 流式验证通过且用户明确确认。所有命令都不包含真实密钥。
+
+## 0. 凭证与命名清单
+
+| 项目 | 要求/名称 | 说明 |
+| --- | --- | --- |
+| Forgejo token | scope 至少 `read:repository` + `write:repository` | 当前 public-only token 不能读私有 `blog-zh`、不能创建/推送仓库（会 403 / `token scope is limited to public users`）。写入 `~/.netrc` 后 `chmod 600 ~/.netrc`，绝不放进仓库/命令参数/日志 |
+| Forgejo 新仓库 | `git.lixinchen.com/xinchengo/astro-pure-ai` | 通过网页或 API 创建空仓库（建议私有），用于 push 插件 `main` |
+| `CLOUDFLARE_API_TOKEN` | **仅 CI 仓库 secret**（Workers Scripts Edit 或 Workers Admin） | 供 Forgejo Actions 的 `deploy.yml` / `deploy-staging.yml` 部署与写 secret；**不是** Worker var/secret；不要提交到仓库 |
+| Cloudflare Account ID | `32bf9d1a93caa9d52f5b4a1b1e099a23` | 非密钥，工作流中已内联；也可改成 `${{ secrets.CLOUDFLARE_ACCOUNT_ID }}` |
+| `OPENAI_API_KEY` | **Worker secret** | 上游 provider key；staging 用 `npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc`，生产用 `--config wrangler.jsonc`；本地放未提交 `.dev.vars` |
+| `OPENAI_BASE_URL` | 可选 Worker var | 例如 `https://openrouter.ai/api/v1` 或 `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
+| `OPENAI_MODEL` | 可选 Worker var | 例如 `nvidia/nemotron-3.5-lightning:free` / `openrouter/free` / `@cf/zai-org/glm-4.7-flash` |
+| `OPENAI_JSON_MODE` | 可选 Worker var | `response_format`（默认）/ `prompt` / `off`；provider 不支持 JSON mode 时用 `prompt`/`off` |
+| `UPSTREAM_TIMEOUT_MS` | 可选 Worker var | 连接超时与 SSE 空闲超时（毫秒），默认 `45000`，夹取 `50..300000` |
+| 仓库 secret `OPENAI_API_KEY`（可选） | 仅 Forgejo 仓库 secret | 若配置，工作流 deploy 后的可选步骤会同步并覆盖对应 Worker secret；若手动 `secret put`，不要同时配置或在别处改不一致 |
+| `AI_MOCK` | 仅 staging / 本地 `.dev.vars` | `"1"` 无 Key Mock；**生产 `wrangler.jsonc` 不设置**；staging 做真实 LLM 测试前必须删除或设 `"0"` |
+| `ALLOWED_ORIGINS` | 仅开发/预览 | 逗号分隔额外 Origin，例如 `http://localhost:4321,http://127.0.0.1:4321` |
+
+### 上游配置示例（只写非敏感 vars；key 走 secret）
+
+| 上游 | `OPENAI_BASE_URL` | `OPENAI_MODEL`（示例，以官网当日目录为准） | `OPENAI_JSON_MODE` |
+| --- | --- | --- | --- |
+| OpenRouter 免费模型 | `https://openrouter.ai/api/v1` | `nvidia/nemotron-3.5-lightning:free` 或 `openrouter/free` | `off`（或 `prompt`） |
+| Cloudflare Workers AI REST | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` | `@cf/zai-org/glm-4.7-flash` | `off`（或 `prompt`） |
+| 通用 OpenAI-compatible | `https://api.openai.com/v1` 等 | 例如 `gpt-4o-mini` 或 provider 指定模型 | `response_format` |
+
+OpenRouter 免费模型限额、Cloudflare Workers AI 免费额度/模型 ID 会变化；Cloudflare Workers AI 的 `OPENAI_API_KEY` 需使用带 Workers AI 权限的 Cloudflare API token（建议与部署 token 分开；无需新增 Worker binding 或改代码）。配置模板见插件仓库 `templates/providers/`。
+
+## 1. 只读预检（推荐先跑）
+
+```bash
+cd /data/shared/astro-ai-blog-integration/final/blog-zh
+node scripts/go-live-preflight.mjs
+# 等价于显式指定：
+node scripts/go-live-preflight.mjs --plugin ../../astro-pure-ai --blog .
+# 机器可读：node scripts/go-live-preflight.mjs --json
+```
+
+脚本只读本地 git/文件/环境变量是否存在（不显示值）并对 Forgejo 做 GET 探测（不写文件、不 push、不创建仓库、不打印 token）。输出会指出：
+
+- `~/.netrc` 权限、`git.lixinchen.com` 凭据、Forgejo token 是否仍 public-only；
+- `blog-zh` 是否可读/可写、`astro-pure-ai` 是否已存在/可写（不存在时提示先创建）；
+- 当前分支是否为 `feat/astro-ai`、工作区是否干净、是否存在未提交 `.dev.vars`；
+- `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`/`OPENAI_API_KEY` 是否已在当前 shell 设置。
+
+## 2. 创建 `astro-pure-ai` 仓库并推送插件 `main`
+
+1. 在 Forgejo 新建空仓库 `xinchengo/astro-pure-ai`（网页或 API，不初始化 README）。
+   API 方式（token 仅从交互式输入/临时环境变量读取，不入历史/仓库）：
+
+   ```bash
+   read -rsp 'Forgejo token: ' FORGEJO_TOKEN; printf '\n'
+   curl -sS -X POST "https://git.lixinchen.com/api/v1/user/repos" \
+     -H "Authorization: token ${FORGEJO_TOKEN}" \
+     -H 'Content-Type: application/json' \
+     -d '{"name":"astro-pure-ai","private":true,"auto_init":false,"description":"Astro Pure AI blog plugin"}'
+   unset FORGEJO_TOKEN
+   ```
+
+2. 推送插件 `main`（不要将 token 拼入 remote URL）：
+
+   ```bash
+   cd /data/shared/astro-ai-blog-integration/astro-pure-ai
+   git status --short --branch       # main，工作区干净
+   git remote -v                     # 无 origin 时添加：
+   git remote add origin https://git.lixinchen.com/xinchengo/astro-pure-ai.git
+   git push -u origin main
+   ```
+
+## 3. 推送 `blog-zh` 的 `feat/astro-ai`（不碰 `main`）
+
+```bash
+cd /data/shared/astro-ai-blog-integration/final/blog-zh
+git status --short --branch         # feat/astro-ai，工作区干净，无 .dev.vars
+git remote -v                       # origin 已指向 https://git.lixinchen.com/xinchengo/blog-zh.git
+git fetch origin
+git log --oneline --decorate -5
+git log --oneline origin/main -5    # 若私有 main 有新增提交，先核对差异
+```
+
+如果 `origin/main` 与本地基线 `5979052` 不同，只在 `feat/astro-ai` 上变基/合并（**绝不 checkout/修改/推送 `main`**）：
+
+```bash
+git rebase origin/main
+# 冲突时解决后 git add <file> && git rebase --continue
+git status --short --branch
+git diff --stat origin/main...HEAD
+git push -u origin feat/astro-ai    # 只推特性分支
+```
+
+- `deploy.yml` 只在 `push main` 时运行，并有 `if: ${{ github.ref == 'refs/heads/main' }}` 保护；push `feat/astro-ai` 不会触发生产部署。
+- `deploy-staging.yml` 在 push `feat/astro-ai` 或手动 `workflow_dispatch` 时运行，仅用 `wrangler.staging.jsonc` 部署 `blog-zh-ai-staging`。
+- 若 Forgejo Actions 未启用/不可用，用下方本地命令部署 staging。
+- **禁止** push `main`、force push 或直接合并覆盖线上。
+
+## 4. 本地构建/单测与 staging 无 Key 冒烟
+
+```bash
+cd /data/shared/astro-ai-blog-integration/final/blog-zh
+npx --yes pnpm@10 install --frozen-lockfile
+npx --yes pnpm@10 build
+node --experimental-strip-types scripts/config-unit-test.mjs
+node --experimental-strip-types scripts/worker-unit-test.mjs
+node --experimental-strip-types scripts/ai-client-unit-test.mjs
+npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc --outdir /tmp/wrangler-dry-run-prod
+npx --yes wrangler@4 deploy --dry-run --config wrangler.staging.jsonc --outdir /tmp/wrangler-dry-run-staging
+```
+
+确认 `wrangler.staging.jsonc` 仍为 `"AI_MOCK": "1"` 的零 Key 冒烟配置，部署 staging（任选其一）：
+
+```bash
+# 方式 A：Forgejo Actions deploy-staging.yml（push feat/astro-ai 或 workflow_dispatch）
+# 方式 B：本地 wrangler（先 npx wrangler@4 login，或仅在当前 shell 设置 CLOUDFLARE_API_TOKEN）
+CLOUDFLARE_ACCOUNT_ID=32bf9d1a93caa9d52f5b4a1b1e099a23 \
+  npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
+```
+
+从 wrangler 输出或 Cloudflare 控制台取得 staging 地址 `https://<staging-host>`（通常为 `https://blog-zh-ai-staging.<workers-subdomain>.workers.dev`；若 workers.dev 未开启需先在 Cloudflare 配置访问域名/路由）。
+
+```bash
+curl -s https://<staging-host>/api/ai/health
+# 期望 ok=true, mode="mock", configured=true, model="mock", rateLimit=true
+curl -sN -X POST https://<staging-host>/api/ai/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"用三句话介绍本站","stream":true}'
+# 期望 data: {"type":"meta",...} → 多个 delta → done → data: [DONE]
+```
+
+浏览器打开 `https://<staging-host>/blog/storage-protocols/`：验证「三句话摘要」「问作者」「问博客」流式输出、Mock 徽标可见、Network 只有同源 `/api/ai/chat` 且无 Key。
+
+## 5. staging 真实 LLM 流式验证
+
+1. 用户提供/确认一个免费的 OpenAI-compatible provider key（推荐 OpenRouter 免费模型，备选 Cloudflare Workers AI REST / Gemini 免费层；模型 ID 以官网实时列表为准）。
+2. 修改 `wrangler.staging.jsonc`：删除 `"AI_MOCK": "1"`（或设 `"0"`）；填入上表的 `OPENAI_BASE_URL`、`OPENAI_MODEL`、`OPENAI_JSON_MODE`，必要时加 `UPSTREAM_TIMEOUT_MS`。**不要把 key 写进文件**。
+3. 写入 staging Worker secret（交互式粘贴；key 不进入命令行参数/仓库/日志）：
+
+   ```bash
+   npx --yes wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc
+   # 或在 Forgejo 仓库 Secrets 配置 OPENAI_API_KEY，由 deploy-staging.yml 可选步骤同步
+   ```
+
+4. 将 staging 配置提交到 `feat/astro-ai` 并 push（触发 staging 重新部署），或本地重新部署：
+
+   ```bash
+   git add wrangler.staging.jsonc
+   git commit -m "chore(ai): configure staging upstream"
+   git push origin feat/astro-ai
+   # 或本地：
+   CLOUDFLARE_ACCOUNT_ID=32bf9d1a93caa9d52f5b4a1b1e099a23 \
+     npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
+   ```
+
+5. 验证 health 与真实 SSE：
+
+   ```bash
+   curl -s https://<staging-host>/api/ai/health
+   # 期望 ok=true, mode="live", configured=true, model="<你的模型>", rateLimit=true
+   curl -sN -X POST https://<staging-host>/api/ai/chat \
+     -H 'Content-Type: application/json' \
+     -d '{"prompt":"用三句话介绍本站","stream":true}'
+   # 期望 meta / 真实模型 delta / done / [DONE]；keepalive 注释（如 : OPENROUTER PROCESSING）被忽略
+   ```
+
+6. 浏览器验证（文章页 `/blog/storage-protocols/` 与问博客弹窗）：
+   - 三项功能真实流式正常；问作者多轮、问博客显示参考来源；
+   - 生成中点「停止生成」立即中断并显示「已停止。」，点「重试」成功且不重复用户消息；
+   - 失败/超时/限流场景显示中文错误提示与「重试」按钮，不泄露上游错误 body/key（可在 staging 临时设 `UPSTREAM_TIMEOUT_MS=1000` 或临时错误模型/key 触发；`/api/ai/chat` 返回 `{error:{code,message}}` 或 SSE `error` 事件）；
+   - DevTools Network 仅同源 `/api/ai/chat`，无 `Authorization`/key；
+   - 若 provider 不支持 `response_format` 或 JSON 解析报错，将 `OPENAI_JSON_MODE` 改为 `off`/`prompt` 后重新部署验证；
+   - 保存 health JSON、SSE 输出、浏览器日志/截图到 `evidence/`（不得含真实 key/token）。
+
+## 6. 生产上线（只有用户明确确认后才执行）
+
+1. 把 staging 验证过的 provider vars 同步到生产 `wrangler.jsonc` 的 `vars`；确认 `"name": "blog-zh"`、`"main": "worker/index.ts"`、`"assets.binding": "ASSETS"`、`"run_worker_first": ["/api/*"]`，**不要设置 `AI_MOCK`**。
+2. 写入生产 Worker secret：
+
+   ```bash
+   npx --yes wrangler@4 secret put OPENAI_API_KEY --config wrangler.jsonc
+   # 或在 Forgejo 仓库 Secrets 配置 OPENAI_API_KEY，由 deploy.yml 可选步骤同步（先 deploy 再 secret put）
+   ```
+
+3. 评审 diff（确认无 `.dev.vars`、无真实 key、无无关文件）并合并 `feat/astro-ai` → `main`；push `main` 触发 `deploy.yml` 原地更新生产 Worker `blog-zh`（保留现有自定义域/路由）。也可在授权下本地部署 `npx --yes wrangler@4 deploy --config wrangler.jsonc`。
+4. 上线后验证：`curl -s https://al7ex.top/api/ai/health` 返回 `mode: "live", configured: true, model: "<模型>"`；浏览器实测 `https://al7ex.top/blog/storage-protocols/` 三项功能、停止/重试、移动端弹窗、亮暗主题；确认静态页面、`/llms.txt`、Pagefind 正常。
+5. 回滚：`npx --yes wrangler@4 rollback --config wrangler.jsonc` 或 Cloudflare Deployments 回滚上一版本；配置问题则在 `main` 上回退 `wrangler.jsonc` 提交后重新部署（不要 force push）。若只是 provider/key 问题：修正 Worker secret 或切换 `OPENAI_MODEL`/`OPENAI_JSON_MODE` 后重新 `wrangler deploy`；不要删除 Worker。
+
+## 7. 错误码与排查
+
+| 现象/错误码 | 可能原因 | 处理 |
+| --- | --- | --- |
+| `403 forbidden_origin` | Origin 不同源且不在 `ALLOWED_ORIGINS`，或 cross-site | 用站点同源访问；本地开发加 dev Origin 到 `ALLOWED_ORIGINS` |
+| `503 no_key` | `AI_MOCK` 未开且无 `OPENAI_API_KEY` | `wrangler secret put OPENAI_API_KEY --config <staging/prod>` 后重新部署 |
+| `502 upstream_auth` | 上游 401/403（key 错/无权限；CF Workers AI token 缺权限） | 核对 Worker secret 与 provider 权限 |
+| `503 upstream_rate_limited` | 上游 429/额度耗尽 | 稍后重试/换模型/提高配额；前端提示繁忙 |
+| `504 upstream_timeout` | 连接或 SSE 空闲超时超过 `UPSTREAM_TIMEOUT_MS` | 检查 base URL/网络；慢 provider 适当调大超时 |
+| `502 upstream_unreachable` | 无法连上游，或流无终止标记中断 | 检查 base URL；前端提示「连接中断，回答可能不完整，请重试。」 |
+| `502 empty_response` | 上游 200 无文本 | 检查模型/`response_format`；设 `OPENAI_JSON_MODE=off` 或 `prompt` |
+| `400/413/429 rate_limited` | 字段/体积超限或站点限流（20 次/60 秒/IP 近似值） | 缩短输入、稍后重试 |
+| 页面显示 Mock | `AI_MOCK=1` 仍在 | staging 真实测试/生产配置中删除该 var |
+
+## 8. 当前剩余阻塞（本地已完成部分）
+
+- Forgejo token 仍是 public-only：需要用户在 Forgejo 更新 token 为含 `read:repository` + `write:repository` 的凭据并写入 `~/.netrc`（`chmod 600`）；当前未 push、未创建 `astro-pure-ai` 仓库。
+- Cloudflare 部署/写入 secret 未实际执行：需用户确认 `CLOUDFLARE_API_TOKEN`（Workers Scripts Edit）可用并配置到 Forgejo 仓库 secret；staging Worker `blog-zh-ai-staging` 尚未创建，访问域名未知。
+- 真实 LLM 未实测：需用户提供/授权一个免费的 provider key（推荐 OpenRouter 免费模型，备选 Cloudflare Workers AI REST 或 Gemini 免费层）；模型 ID、免费额度和 SSE/`response_format` 兼容性需在 staging 实测。
+- Forgejo Actions 对 `workflow_dispatch`、`if: github.ref == 'refs/heads/main'`、`actions/checkout@v4`/`actions/cache@v4` 的兼容性以实例为准；若不可用，按本手册本地 wrangler 命令部署。
+- 生产上线必须等 staging 真实 LLM 验证通过且用户明确确认后，再合并 `main`；本地 `main` 保持未改动。
+
+## 9. 安全提醒
+
+- 不提交 `.dev.vars`、`wrangler secret` 值、Forgejo token、Cloudflare API token、provider key；`.gitignore` 应忽略 `.dev.vars` / `.dev.vars.*` 并保留 `!.dev.vars.example`。
+- Workers Rate Limiting 是近似限流；免费额度敏感时可在前面加 Turnstile，或用 Durable Objects / Cloudflare AI Gateway 做严格配额。
+- Worker 错误映射不返回上游 body/key；客户端只按 code 显示固定中文文案。
+- 上游 SSE keepalive 注释被 Worker 忽略；慢速长流只要持续有 chunk/keepalive 就不会被空闲超时误杀；客户端断开/停止会 abort 上游。

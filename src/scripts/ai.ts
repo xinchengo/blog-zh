@@ -59,7 +59,9 @@ const MESSAGES: Record<string, string> = {
   upstream_rate_limited: 'AI 服务繁忙，请稍后再试。',
   forbidden_origin: '当前来源不允许访问 AI 服务。',
   bad_json: 'AI 返回的内容格式不正确，请重试。',
-  empty_response: 'AI 没有返回内容，请重试。'
+  empty_response: 'AI 没有返回内容，请重试。',
+  stream_interrupted: '连接中断，回答可能不完整，请重试。',
+  stream_error: 'AI 流式输出中断，请重试。'
 }
 
 export function errorText(error: unknown): string {
@@ -75,9 +77,14 @@ function codeFromStatus(status: number): string {
   if (status === 429) return 'rate_limited'
   if (status === 413) return 'payload_too_large'
   if (status === 400) return 'bad_request'
-  if (status === 503) return 'no_key'
   if (status === 504) return 'upstream_timeout'
+  if (status === 502 || status === 500) return 'upstream_error'
   return 'network'
+}
+
+function isAbortError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true
+  return error instanceof Error && error.name === 'AbortError'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,6 +102,7 @@ async function readJsonBody(response: Response): Promise<unknown> {
 export async function ask(prompt: string, input?: unknown, options: AskOptions = {}): Promise<any> {
   const wantsStream = typeof options.stream === 'function'
   const endpoint = options.endpoint || defaultAiConfig.endpoint
+  if (options.signal?.aborted) throw new AiError('aborted')
   let response: Response
 
   try {
@@ -113,7 +121,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
       signal: options.signal
     })
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') throw new AiError('aborted')
+    if (isAbortError(error, options.signal)) throw new AiError('aborted')
     throw new AiError('network')
   }
 
@@ -144,8 +152,23 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
   let buffer = ''
   let fullText = ''
   let finished = false
+  let sawDone = false
+  let aborted = false
+  const signal = options.signal
+  const onAbort = () => {
+    aborted = true
+    reader.cancel().catch(() => {})
+  }
+  if (signal) {
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+  }
 
   const handleBlock = (block: string) => {
+    // SSE comments (for example `: OPENROUTER PROCESSING`) and other non-data fields are ignored.
     const dataLines = block
       .split(/\r?\n/)
       .filter((line) => line.startsWith('data:'))
@@ -156,6 +179,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
     if (!raw) return
     if (raw === '[DONE]') {
       finished = true
+      sawDone = true
       return
     }
 
@@ -174,6 +198,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
     } else if (event.type === 'done') {
       if (typeof event.text === 'string' && event.text) fullText = event.text
       finished = true
+      sawDone = true
     } else if (event.type === 'error') {
       throw new AiError(event.code || 'upstream_error', event.message)
     }
@@ -181,6 +206,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
 
   try {
     while (!finished) {
+      if (aborted || signal?.aborted) throw new AiError('aborted')
       const { value, done } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
@@ -199,14 +225,22 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
       buffer += decoder.decode()
       if (buffer.trim()) handleBlock(buffer)
     }
+    if ((aborted || signal?.aborted) && !sawDone) throw new AiError('aborted')
   } catch (error) {
     if (error instanceof AiError) throw error
-    if (error instanceof Error && error.name === 'AbortError') throw new AiError('aborted')
+    if (isAbortError(error, signal)) throw new AiError('aborted')
     throw new AiError('network')
   } finally {
-    reader.releaseLock()
+    if (signal) signal.removeEventListener('abort', onAbort)
+    try {
+      reader.releaseLock()
+    } catch {}
   }
 
+  if (!sawDone) {
+    if (fullText) throw new AiError('stream_interrupted')
+    throw new AiError('empty_response')
+  }
   if (!fullText) throw new AiError('empty_response')
   if (!options.json) return fullText
   try {

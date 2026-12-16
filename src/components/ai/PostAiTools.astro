@@ -62,6 +62,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
         <button type='button' class='pai-link-btn' data-reset hidden>重新开始</button>
       </div>
       <p class='pai-status' data-status role='status' aria-live='polite'></p>
+      <div class='pai-actions'>
+        <button type='button' class='pai-link-btn' data-stop hidden>停止生成</button>
+        <button type='button' class='pai-link-btn' data-retry hidden>重试</button>
+      </div>
     </div>
   </section>
 </post-ai-tools>
@@ -326,6 +330,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .pai-status:empty {
     display: none;
   }
+  .pai-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-top: 0.4rem;
+  }
   .pai-status.is-error,
   .ask-status.is-error {
     color: hsl(0 70% 55%);
@@ -345,6 +355,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
   const TLDR_PROMPT =
     '请用恰好三句中文总结这篇文章，帮助读者判断是否值得阅读。只依据文章内容，保留重要的限定条件；输出纯文本，不要标题、列表或 Markdown。'
 
+  type Failure = { type: 'tldr' } | { type: 'ask'; question: string; wrap: HTMLElement | null }
+
   class PostAiTools extends HTMLElement {
     private panel!: HTMLElement
     private panelTitle!: HTMLElement
@@ -356,6 +368,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private status!: HTMLElement
     private note!: HTMLElement
     private resetBtn!: HTMLButtonElement
+    private stopBtn!: HTMLButtonElement
+    private retryBtn!: HTMLButtonElement
     private badge!: HTMLElement
     private history: HistoryItem[] = []
     private mode: 'tldr' | 'ask' = 'tldr'
@@ -363,6 +377,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private controller: AbortController | null = null
     private seq = 0
     private articleText: string | null = null
+    private failure: Failure | null = null
+    private activeAsk: { question: string; wrap: HTMLElement | null } | null = null
 
     connectedCallback() {
       if (this.dataset.ready === '1') return
@@ -378,6 +394,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.status = this.querySelector<HTMLElement>('[data-status]')!
       this.note = this.querySelector<HTMLElement>('[data-note]')!
       this.resetBtn = this.querySelector<HTMLButtonElement>('[data-reset]')!
+      this.stopBtn = this.querySelector<HTMLButtonElement>('[data-stop]')!
+      this.retryBtn = this.querySelector<HTMLButtonElement>('[data-retry]')!
       this.badge = this.querySelector<HTMLElement>('[data-badge]')!
 
       this.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((button) => {
@@ -388,9 +406,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
         })
       })
       this.querySelector<HTMLButtonElement>('[data-close]')!.addEventListener('click', () => {
-        this.cancelActive()
+        if (this.busy) this.stop()
+        else this.cancelActive()
         this.panel.hidden = true
       })
+      this.stopBtn.addEventListener('click', () => this.stop())
+      this.retryBtn.addEventListener('click', () => this.retry())
       this.resetBtn.addEventListener('click', () => this.reset())
       this.form.addEventListener('submit', (event) => {
         event.preventDefault()
@@ -406,6 +427,21 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private setMeta(meta: AiMeta) {
       this.badge.hidden = !meta.mock
       if (meta.mock) this.badge.textContent = 'Mock 演示'
+    }
+
+    private updateActions() {
+      this.stopBtn.hidden = !this.busy
+      this.retryBtn.hidden = this.busy || !this.failure
+    }
+
+    private setFailure(failure: Failure | null) {
+      this.failure = failure
+      this.updateActions()
+    }
+
+    private setBusy(busy: boolean) {
+      this.busy = busy
+      this.updateActions()
     }
 
     private article(): string {
@@ -437,8 +473,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.seq += 1
       this.controller?.abort()
       this.controller = null
-      if (this.busy) this.setStatus('已停止。')
       this.busy = false
+      this.activeAsk = null
       this.out.classList.remove('is-streaming')
       this.thread
         .querySelectorAll<HTMLElement>('.is-streaming')
@@ -446,25 +482,52 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.input.disabled = false
       this.submit.disabled = false
       this.submit.textContent = '发送'
+      this.updateActions()
+    }
+
+    private stop() {
+      if (!this.busy) return
+      const failure: Failure =
+        this.mode === 'ask' && this.activeAsk
+          ? { type: 'ask', question: this.activeAsk.question, wrap: this.activeAsk.wrap }
+          : { type: 'tldr' }
+      this.cancelActive()
+      this.setFailure(failure)
+      this.setStatus('已停止。')
+    }
+
+    private retry() {
+      if (this.busy) return
+      const failure = this.failure
+      if (!failure) return
+      this.setFailure(null)
+      if (failure.type === 'tldr') {
+        void this.tldr()
+      } else {
+        void this.askAuthor(failure.question, { wrap: failure.wrap })
+      }
     }
 
     private newRun() {
       this.controller?.abort()
       this.controller = new AbortController()
-      this.busy = true
+      this.setBusy(true)
       this.seq += 1
       return { runId: this.seq, signal: this.controller.signal }
     }
 
     private openAsk() {
+      const keepFailure = this.failure?.type === 'ask'
       this.cancelActive()
+      if (!keepFailure) this.setFailure(null)
       this.show('ask', `问问${this.dataset.author}`)
-      this.setStatus('')
+      if (!keepFailure) this.setStatus('')
       requestAnimationFrame(() => this.input.focus())
     }
 
     private reset() {
       this.cancelActive()
+      this.setFailure(null)
       this.history = []
       this.thread.replaceChildren()
       this.out.textContent = ''
@@ -492,6 +555,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
     private async tldr() {
       this.cancelActive()
+      this.setFailure(null)
       this.show('tldr', 'TL;DR · 三句话摘要')
       const text = this.article()
       if (!text) {
@@ -526,18 +590,24 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.setStatus('')
       } catch (error) {
         if (runId !== this.seq) return
-        this.setStatus(errorText(error), true)
+        if (error && typeof error === 'object' && (error as { code?: string }).code === 'aborted') {
+          this.setStatus('已停止。')
+        } else {
+          this.setStatus(errorText(error), true)
+        }
+        this.setFailure({ type: 'tldr' })
       } finally {
         if (runId === this.seq) {
           this.out.classList.remove('is-streaming')
-          this.busy = false
+          this.setBusy(false)
           this.controller = null
         }
       }
     }
 
-    private async askAuthor() {
-      const question = this.input.value.trim()
+    private async askAuthor(questionOverride?: string, retry?: { wrap: HTMLElement | null }) {
+      const isRetry = retry !== undefined
+      const question = (questionOverride ?? this.input.value).trim()
       if (!question || this.busy) return
       if (this.mode !== 'ask') this.show('ask', `问问${this.dataset.author}`)
       const text = this.article()
@@ -545,15 +615,22 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.setStatus('没有找到文章正文。', true)
         return
       }
+      this.setFailure(null)
+      if (isRetry) {
+        retry?.wrap?.remove()
+        this.input.value = question
+      }
       this.setStatus('正在组织回答…')
       const { runId, signal } = this.newRun()
       this.input.disabled = true
       this.submit.disabled = true
       this.submit.textContent = '思考中…'
 
-      this.appendMessage('user', question)
+      if (!isRetry) this.appendMessage('user', question)
       const bubble = this.appendMessage('assistant', '')
+      const wrap = bubble.closest('.pai-msg') as HTMLElement | null
       bubble.classList.add('is-streaming')
+      this.activeAsk = { question, wrap }
 
       try {
         const result = await ask(question, text, {
@@ -585,13 +662,16 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.setStatus('')
       } catch (error) {
         if (runId !== this.seq) return
-        if (!bubble.textContent) bubble.closest('.pai-msg')?.remove()
+        const hasPartial = Boolean(bubble.textContent)
+        if (!hasPartial) wrap?.remove()
         this.setStatus(errorText(error), true)
+        this.setFailure({ type: 'ask', question, wrap: hasPartial ? wrap : null })
       } finally {
         if (runId === this.seq) {
           bubble.classList.remove('is-streaming')
-          this.busy = false
+          this.setBusy(false)
           this.controller = null
+          this.activeAsk = null
           this.input.disabled = false
           this.submit.disabled = false
           this.submit.textContent = '发送'

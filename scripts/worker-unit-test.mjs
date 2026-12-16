@@ -2,12 +2,123 @@ import assert from 'node:assert/strict'
 import worker from '../worker/index.ts'
 
 const ORIGIN = 'https://blog.example'
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 const chatRequest = (body, headers = {}) =>
   new Request(`${ORIGIN}/api/ai/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body)
   })
+
+const liveEnv = {
+  OPENAI_API_KEY: 'unit-key',
+  OPENAI_BASE_URL: 'https://upstream.example',
+  OPENAI_MODEL: 'unit-model'
+}
+
+async function withFetch(handler, fn) {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = handler
+  try {
+    return await fn()
+  } finally {
+    globalThis.fetch = realFetch
+  }
+}
+
+function sseBlock(event) {
+  return `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`
+}
+
+function makeSseResponse(produce, signal) {
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (text) => controller.enqueue(encoder.encode(text))
+      const abort = () => {
+        try {
+          controller.error(new DOMException('Aborted', 'AbortError'))
+        } catch {}
+      }
+      if (signal) {
+        if (signal.aborted) return abort()
+        signal.addEventListener('abort', abort, { once: true })
+      }
+      try {
+        await produce(send, controller)
+        if (!signal?.aborted) {
+          try {
+            controller.close()
+          } catch {}
+        }
+      } catch (error) {
+        if (!signal?.aborted) {
+          try {
+            controller.error(error)
+          } catch {}
+        }
+      }
+    },
+    cancel() {}
+  })
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+  })
+}
+
+function openSseResponse(firstChunk, signal) {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(firstChunk))
+      signal?.addEventListener(
+        'abort',
+        () => {
+          try {
+            controller.error(new DOMException('Aborted', 'AbortError'))
+          } catch {}
+        },
+        { once: true }
+      )
+    },
+    cancel() {}
+  })
+  return new Response(stream, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+  })
+}
+
+async function readEvents(response) {
+  const text = await response.text()
+  const events = []
+  for (const block of text.split(/\r?\n\r?\n/)) {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n')
+      .trim()
+    if (!data) continue
+    if (data === '[DONE]') {
+      events.push('[DONE]')
+      continue
+    }
+    events.push(JSON.parse(data))
+  }
+  return events
+}
+
+function timeoutRace(promise, ms, label) {
+  return Promise.race([
+    promise,
+    sleep(ms).then(() => {
+      throw new Error(`timed out waiting for ${label}`)
+    })
+  ])
+}
 
 {
   const response = await worker.fetch(chatRequest({ prompt: 'hello' }), {})
@@ -18,10 +129,7 @@ const chatRequest = (body, headers = {}) =>
 }
 
 {
-  const response = await worker.fetch(
-    chatRequest({ prompt: '你好' }),
-    { AI_MOCK: '1' }
-  )
+  const response = await worker.fetch(chatRequest({ prompt: '你好' }), { AI_MOCK: '1' })
   assert.equal(response.status, 200)
   const payload = await response.json()
   assert.equal(payload.mock, true)
@@ -62,7 +170,10 @@ const chatRequest = (body, headers = {}) =>
   assert.equal(sameOrigin.headers.get('Access-Control-Allow-Origin'), ORIGIN)
 
   const allowed = await worker.fetch(
-    chatRequest({ prompt: 'hi' }, { Origin: 'https://allowed.example', 'Sec-Fetch-Site': 'cross-site' }),
+    chatRequest(
+      { prompt: 'hi' },
+      { Origin: 'https://allowed.example', 'Sec-Fetch-Site': 'cross-site' }
+    ),
     env
   )
   assert.equal(allowed.status, 200)
@@ -120,58 +231,422 @@ const chatRequest = (body, headers = {}) =>
 }
 
 {
-  const realFetch = globalThis.fetch
   const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url: String(url), init })
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'upstream ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const env = liveEnv
+      const response = await worker.fetch(
+        chatRequest(
+          {
+            prompt: 'hello',
+            system: 'sys',
+            history: [{ role: 'user', content: 'prev' }],
+            input: 'body'
+          },
+          { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin' }
+        ),
+        env
+      )
+      assert.equal(response.status, 200)
+      const payload = await response.json()
+      assert.equal(payload.text, 'upstream ok')
+      assert.equal(payload.mode, 'live')
+      assert.equal(payload.model, 'unit-model')
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].url, 'https://upstream.example/v1/chat/completions')
+      assert.equal(calls[0].init.headers.Authorization, 'Bearer unit-key')
+      const sent = JSON.parse(calls[0].init.body)
+      assert.equal(sent.model, 'unit-model')
+      assert.deepEqual(
+        sent.messages.map((message) => message.role),
+        ['system', 'user', 'user']
+      )
+      assert.equal(sent.messages[2].content, 'body\n\n---\n\nhello')
+      assert.ok(!JSON.stringify(payload).includes('unit-key'))
+
+      await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...env,
+        OPENAI_BASE_URL: 'https://upstream.example/v1/'
+      })
+      assert.equal(calls[1].url, 'https://upstream.example/v1/chat/completions')
+
+      await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...env,
+        OPENAI_BASE_URL: 'https://upstream.example/v1/chat/completions'
+      })
+      assert.equal(calls[2].url, 'https://upstream.example/v1/chat/completions')
+
+      await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...env,
+        OPENAI_BASE_URL: 'https://openrouter.ai/api/v1',
+        OPENAI_MODEL: 'nvidia/nemotron-3.5-lightning:free'
+      })
+      assert.equal(calls[3].url, 'https://openrouter.ai/api/v1/chat/completions')
+
+      await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...env,
+        OPENAI_BASE_URL: 'https://api.cloudflare.com/client/v4/accounts/acc123/ai/v1',
+        OPENAI_MODEL: '@cf/zai-org/glm-4.7-flash'
+      })
+      assert.equal(calls[4].url, 'https://api.cloudflare.com/client/v4/accounts/acc123/ai/v1/chat/completions')
+
+      console.log('PASS OpenAI-compatible forwarding URL, auth header, messages, no key in response')
+      console.log('PASS OpenRouter and Cloudflare Workers AI compatible base URLs resolve to /chat/completions')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        send(': OPENROUTER PROCESSING\n\n')
+        send(sseBlock({ choices: [{ delta: { role: 'assistant' } }] }))
+        send(': OPENROUTER PROCESSING\n\n')
+        send(`data: {"choices":[{"delta":{"content":"你"}}]}\n\ndata: {"choices":[{"delta":{"content":"`)
+        await sleep(5)
+        send('好"}}]}\n\ndata: {"choices":[{"delta":{"content":"！"},"finish_reason":"stop"}]}\n\n')
+        send('data: [DONE]\n\n')
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8')
+      assert.ok((response.headers.get('cache-control') || '').includes('no-transform'))
+      assert.equal(response.headers.get('x-accel-buffering'), 'no')
+      const events = await readEvents(response)
+      assert.deepEqual(events[0], { type: 'meta', mode: 'live', model: 'unit-model', mock: false })
+      assert.deepEqual(
+        events.filter((event) => event.type === 'delta').map((event) => event.text),
+        ['你', '好', '！']
+      )
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '你好！')
+      assert.equal(events.at(-1), '[DONE]')
+      assert.ok(!events.some((event) => event.type === 'error'))
+      console.log('PASS SSE ignores keepalive comments, handles split chunks, emits meta/delta/done/[DONE]')
+    }
+  )
+}
+
+{
+  let upstreamController = null
+  await withFetch(
+    async (url, init) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          upstreamController = controller
+          controller.enqueue(
+            encoder.encode(sseBlock({ choices: [{ delta: { content: '第一段' } }] }))
+          )
+        },
+        cancel() {}
+      })
+      init.signal?.addEventListener('abort', () => {
+        try {
+          upstreamController?.error(new DOMException('Aborted', 'AbortError'))
+        } catch {}
+      })
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+      })
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const reader = response.body.getReader()
+      let collected = ''
+      while (!collected.includes('第一段')) {
+        const { value, done } = await timeoutRace(reader.read(), 1000, 'first SSE delta')
+        assert.equal(done, false)
+        collected += decoder.decode(value, { stream: true })
+      }
+      assert.ok(collected.includes('第一段'))
+      upstreamController.enqueue(
+        encoder.encode(
+          sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]')
+        )
+      )
+      upstreamController.close()
+      while (true) {
+        const { value, done } = await timeoutRace(reader.read(), 1000, 'remaining SSE events')
+        if (done) break
+        collected += decoder.decode(value, { stream: true })
+      }
+      collected += decoder.decode()
+      assert.ok(collected.includes('"type":"done"'))
+      assert.ok(collected.includes('data: [DONE]'))
+      console.log('PASS SSE forwards delta before upstream finishes (no buffering)')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: '部分' } }] }))
+        send(sseBlock({ error: { code: 429, message: 'Rate limit exceeded for openrouter-key' } }))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      assert.equal(response.status, 200)
+      const events = await readEvents(response)
+      assert.deepEqual(
+        events.map((event) => event.type),
+        ['meta', 'delta', 'error']
+      )
+      assert.equal(events[2].code, 'upstream_rate_limited')
+      assert.ok(!JSON.stringify(events).includes('openrouter-key'))
+      assert.ok(!events.some((event) => event.type === 'done'))
+      console.log('PASS SSE error object chunk -> normalized error event (upstream_rate_limited)')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: 'X' } }] }))
+        send(sseBlock({ choices: [{ delta: {}, finish_reason: 'error' }] }))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.equal(events.at(-1).type, 'error')
+      assert.equal(events.at(-1).code, 'upstream_error')
+      console.log('PASS SSE finish_reason "error" chunk -> normalized error event')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        for (let i = 0; i < 4; i += 1) {
+          if (i === 0) send(': OPENROUTER PROCESSING\n\n')
+          send(sseBlock({ choices: [{ delta: { content: `${i}` } }] }))
+          await sleep(80)
+        }
+        send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]'))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), {
+        ...liveEnv,
+        UPSTREAM_TIMEOUT_MS: '250'
+      })
+      const events = await readEvents(response)
+      assert.equal(events.at(-1), '[DONE]')
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '0123')
+      console.log('PASS slow stream resets idle timeout and completes')
+    }
+  )
+}
+
+{
+  const started = Date.now()
+  await withFetch(
+    async (url, init) =>
+      openSseResponse(
+        sseBlock({ choices: [{ delta: { content: '卡住' } }] }),
+        init.signal
+      ),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), {
+        ...liveEnv,
+        UPSTREAM_TIMEOUT_MS: '80'
+      })
+      const events = await readEvents(response)
+      assert.equal(events[0].type, 'meta')
+      assert.ok(events.some((event) => event.type === 'delta' && event.text === '卡住'))
+      assert.equal(events.at(-1).type, 'error')
+      assert.equal(events.at(-1).code, 'upstream_timeout')
+      assert.ok(Date.now() - started < 2000)
+      console.log('PASS stalled stream -> upstream_timeout error event')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(sseBlock({ choices: [{ delta: { content: '开头' } }] }))
+            )
+            setTimeout(() => controller.error(new Error('socket hang up')), 10)
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } }
+      ),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.ok(events.some((event) => event.type === 'delta' && event.text === '开头'))
+      assert.equal(events.at(-1).type, 'error')
+      assert.equal(events.at(-1).code, 'upstream_unreachable')
+      console.log('PASS upstream network interruption mid-stream -> upstream_unreachable error event')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: '截断' } }] }))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.equal(events.at(-1).type, 'error')
+      assert.equal(events.at(-1).code, 'upstream_unreachable')
+      console.log('PASS truncated stream without finish_reason/[DONE] -> upstream_unreachable')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: '无DONE' } }] }))
+        send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '无DONE')
+      assert.equal(events.at(-1), '[DONE]')
+      console.log('PASS stream ending with finish_reason but no [DONE] still emits done')
+    }
+  )
+}
+
+{
+  const realFetch = globalThis.fetch
+  let abortObserved = false
   globalThis.fetch = async (url, init) => {
-    calls.push({ url: String(url), init })
-    return new Response(
-      JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'upstream ok' } }] }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    init.signal?.addEventListener('abort', () => {
+      abortObserved = true
+    })
+    return openSseResponse(
+      sseBlock({ choices: [{ delta: { content: '开始' } }] }),
+      init.signal
     )
   }
   try {
-    const env = {
-      OPENAI_API_KEY: 'unit-key',
-      OPENAI_BASE_URL: 'https://upstream.example',
-      OPENAI_MODEL: 'unit-model'
+    const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+    const reader = response.body.getReader()
+    let text = ''
+    while (!text.includes('开始')) {
+      const { value, done } = await timeoutRace(reader.read(), 1000, 'first delta before abort')
+      assert.equal(done, false)
+      text += decoder.decode(value, { stream: true })
     }
-    const response = await worker.fetch(
-      chatRequest(
-        {
-          prompt: 'hello',
-          system: 'sys',
-          history: [{ role: 'user', content: 'prev' }],
-          input: 'body'
-        },
-        { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin' }
-      ),
-      env
-    )
-    assert.equal(response.status, 200)
-    const payload = await response.json()
-    assert.equal(payload.text, 'upstream ok')
-    assert.equal(payload.mode, 'live')
-    assert.equal(payload.model, 'unit-model')
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].url, 'https://upstream.example/v1/chat/completions')
-    assert.equal(calls[0].init.headers.Authorization, 'Bearer unit-key')
-    const sent = JSON.parse(calls[0].init.body)
-    assert.equal(sent.model, 'unit-model')
-    assert.deepEqual(sent.messages.map((message) => message.role), ['system', 'user', 'user'])
-    assert.equal(sent.messages[2].content, 'body\n\n---\n\nhello')
-    assert.ok(!JSON.stringify(payload).includes('unit-key'))
-
-    await worker.fetch(chatRequest({ prompt: 'hi' }), { ...env, OPENAI_BASE_URL: 'https://upstream.example/v1/' })
-    assert.equal(calls[1].url, 'https://upstream.example/v1/chat/completions')
-
-    await worker.fetch(chatRequest({ prompt: 'hi' }), {
-      ...env,
-      OPENAI_BASE_URL: 'https://upstream.example/v1/chat/completions'
-    })
-    assert.equal(calls[2].url, 'https://upstream.example/v1/chat/completions')
-
-    console.log('PASS OpenAI-compatible forwarding URL, auth header, messages, no key in response')
+    await reader.cancel()
+    await sleep(20)
+    assert.equal(abortObserved, true)
+    console.log('PASS client abort cancels upstream request')
   } finally {
     globalThis.fetch = realFetch
   }
+}
+
+{
+  await withFetch(
+    (url, init) =>
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError'))
+        )
+      }),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...liveEnv,
+        UPSTREAM_TIMEOUT_MS: '80'
+      })
+      assert.equal(response.status, 504)
+      const payload = await response.json()
+      assert.equal(payload.error.code, 'upstream_timeout')
+      console.log('PASS upstream connect timeout -> 504 upstream_timeout')
+    }
+  )
+}
+
+{
+  const cases = [
+    {
+      upstreamStatus: 429,
+      upstreamBody: { error: { message: 'secret detail 429', code: 429 } },
+      expectedStatus: 503,
+      expectedCode: 'upstream_rate_limited'
+    },
+    {
+      upstreamStatus: 500,
+      upstreamBody: { error: { message: 'secret detail 500', type: 'server_error' } },
+      expectedStatus: 502,
+      expectedCode: 'upstream_error'
+    },
+    {
+      upstreamStatus: 401,
+      upstreamBody: { error: { message: 'secret detail auth' } },
+      expectedStatus: 502,
+      expectedCode: 'upstream_auth'
+    },
+    {
+      upstreamStatus: 400,
+      upstreamBody: { error: { message: 'secret detail model not found' } },
+      expectedStatus: 502,
+      expectedCode: 'upstream_error'
+    }
+  ]
+  for (const testCase of cases) {
+    await withFetch(
+      async () =>
+        new Response(JSON.stringify(testCase.upstreamBody), {
+          status: testCase.upstreamStatus,
+          headers: { 'Content-Type': 'application/json' }
+        }),
+      async () => {
+        const response = await worker.fetch(chatRequest({ prompt: 'hi' }), liveEnv)
+        assert.equal(response.status, testCase.expectedStatus)
+        const payload = await response.json()
+        assert.equal(payload.error.code, testCase.expectedCode)
+        assert.ok(!JSON.stringify(payload).includes('secret detail'))
+        assert.ok(!JSON.stringify(payload).includes('unit-key'))
+      }
+    )
+  }
+  await withFetch(
+    async () =>
+      new Response(JSON.stringify({ error: { code: 429, message: 'secret detail quota' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      }),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...liveEnv,
+        OPENAI_BASE_URL: 'https://openrouter.ai/api/v1'
+      })
+      assert.equal(response.status, 503)
+      const payload = await response.json()
+      assert.equal(payload.error.code, 'upstream_rate_limited')
+      assert.ok(!JSON.stringify(payload).includes('secret detail'))
+    }
+  )
+  console.log('PASS upstream non-2xx JSON errors (429/500/401/400) and HTTP 200 error body map without leaking details')
 }

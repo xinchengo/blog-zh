@@ -25,7 +25,15 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+const onceCounters = new Map()
+function consumeOnce(marker) {
+  const count = onceCounters.get(marker) || 0
+  onceCounters.set(marker, count + 1)
+  return count === 0
+}
+
 const server = http.createServer(async (req, res) => {
+  res.on('error', () => {})
   if (req.method === 'GET' && req.url === '/__health') {
     return json(res, 200, { ok: true })
   }
@@ -60,6 +68,9 @@ const server = http.createServer(async (req, res) => {
   if (!logEntry.auth_ok) {
     return json(res, 401, { error: { message: 'Invalid API key' } })
   }
+  if (lastContent.includes('__force_fail_once__') && consumeOnce('__force_fail_once__')) {
+    return json(res, 500, { error: { message: 'Forced one-time server error' } })
+  }
   if (lastContent.includes('__force_401__')) {
     return json(res, 401, { error: { message: 'Forced unauthorized' } })
   }
@@ -76,16 +87,71 @@ const server = http.createServer(async (req, res) => {
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive'
     })
-    const send = (payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`)
+    const send = (payload) => {
+      if (!res.destroyed) res.write(`data: ${JSON.stringify(payload)}\n\n`)
+    }
+    const comment = (text) => {
+      if (!res.destroyed) res.write(`: ${text}\n\n`)
+    }
+    const end = (text) => {
+      if (!res.destroyed) res.write(`data: ${text}\n\n`)
+      if (!res.destroyed) res.end()
+    }
+    const wait = async (ms) => {
+      await sleep(ms)
+      return res.destroyed || res.writableEnded
+    }
+
+    comment('OPENROUTER PROCESSING')
     send({ choices: [{ delta: { role: 'assistant' } }] })
-    for (const piece of ['这是', '来自本地', '模拟上游', '的流式回答。']) {
-      await sleep(60)
+
+    if (lastContent.includes('__force_stream_error__')) {
+      await wait(20)
+      send({ choices: [{ delta: { content: '部分回答' } }] })
+      await wait(20)
+      end(JSON.stringify({ error: { code: 429, message: 'Mock upstream stream rate limit' } }))
+      return
+    }
+    if (lastContent.includes('__force_finish_error__')) {
+      await wait(20)
+      send({ choices: [{ delta: { content: '部分回答' } }] })
+      await wait(20)
+      send({ choices: [{ delta: {}, finish_reason: 'error' }] })
+      res.end()
+      return
+    }
+    if (lastContent.includes('__force_truncate__')) {
+      await wait(20)
+      send({ choices: [{ delta: { content: '被截断的回答' } }] })
+      await wait(20)
+      res.end()
+      return
+    }
+
+    const slowOnce =
+      lastContent.includes('__force_slow_once__') && consumeOnce('__force_slow_once__')
+    const slow = lastContent.includes('__force_slow__') || slowOnce
+    const keepalive = lastContent.includes('__force_keepalive__')
+    const pieces = slow
+      ? ['慢速', '流式', '传输', '测试', '。']
+      : ['这是', '来自本地', '模拟上游', '的流式回答。']
+    const delay = slow ? 320 : keepalive ? 40 : 60
+
+    for (const piece of pieces) {
+      if (await wait(delay)) return
+      if (keepalive) comment('OPENROUTER PROCESSING')
       send({ choices: [{ delta: { content: piece } }] })
     }
+    if (await wait(slow ? 120 : 30)) return
     send({ choices: [{ delta: {}, finish_reason: 'stop' }] })
-    res.write('data: [DONE]\n\n')
-    res.end()
+    end('[DONE]')
     return
+  }
+
+  if (lastContent.includes('__force_stream_error__')) {
+    return json(res, 200, {
+      error: { code: 429, message: 'Mock upstream rate limit' }
+    })
   }
 
   const wantsJson = Boolean(body.response_format)
