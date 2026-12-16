@@ -127,6 +127,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
 
   if (!response.ok) {
     const body = await readJsonBody(response)
+    if (options.signal?.aborted) throw new AiError('aborted')
     const apiError = isRecord(body) && isRecord(body.error) ? (body.error as ApiErrorBody['error']) : undefined
     throw new AiError(apiError?.code || codeFromStatus(response.status), apiError?.message)
   }
@@ -134,6 +135,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
   const contentType = response.headers.get('content-type') || ''
   if (!wantsStream || !contentType.includes('text/event-stream') || !response.body) {
     const data = (await readJsonBody(response)) as JsonResponseBody | null
+    if (options.signal?.aborted) throw new AiError('aborted')
     if (!data || typeof data.text !== 'string') throw new AiError('empty_response')
     options.onMeta?.({ mode: data.mode, model: data.model, mock: data.mock })
     const text = data.text
@@ -232,6 +234,9 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
     throw new AiError('network')
   } finally {
     if (signal) signal.removeEventListener('abort', onAbort)
+    try {
+      await reader.cancel()
+    } catch {}
     try {
       reader.releaseLock()
     } catch {}

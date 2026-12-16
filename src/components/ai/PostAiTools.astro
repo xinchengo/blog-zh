@@ -19,14 +19,14 @@ const aiConfig = defineAiConfig(Astro.props.config)
   data-ai-ui
 >
   <div class='pai-bar'>
-    <button type='button' class='pai-btn' data-act='tldr' title='TL;DR：用三句话概括本文'>
+    <button type='button' class='pai-btn' data-act='tldr' aria-expanded='false' title='TL;DR：用三句话概括本文'>
       <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
         <path d='M4 7h9M4 12h7M4 17h5'></path>
         <path d='M17 5l1.2 3.3L21.5 9.5l-3.3 1.2L17 14l-1.2-3.3L12.5 9.5l3.3-1.2z'></path>
       </svg>
       <span>三句话摘要</span>
     </button>
-    <button type='button' class='pai-btn' data-act='ask' title='向本文作者提问'>
+    <button type='button' class='pai-btn' data-act='ask' aria-expanded='false' title='向本文作者提问'>
       <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
         <path d='M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z'></path>
         <path d='M8.5 11h.01M12 11h.01M15.5 11h.01'></path>
@@ -42,8 +42,23 @@ const aiConfig = defineAiConfig(Astro.props.config)
       <button type='button' class='pai-icon-btn' data-close aria-label='关闭'>×</button>
     </header>
     <div class='pai-body'>
-      <p class='pai-output' data-out hidden></p>
-      <div class='pai-thread' data-thread hidden></div>
+      <p
+        class='pai-output'
+        data-out
+        hidden
+        aria-live='polite'
+        aria-atomic='true'
+        aria-busy='false'
+      ></p>
+      <div
+        class='pai-thread'
+        data-thread
+        hidden
+        role='log'
+        aria-live='polite'
+        aria-relevant='additions text'
+        aria-busy='false'
+      ></div>
       <form class='pai-form' data-form hidden>
         <input
           class='pai-input'
@@ -61,10 +76,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
         <span class='pai-note' data-note></span>
         <button type='button' class='pai-link-btn' data-reset hidden>重新开始</button>
       </div>
-      <p class='pai-status' data-status role='status' aria-live='polite'></p>
+      <p class='pai-status' data-status role='status' aria-live='polite' aria-atomic='true'></p>
       <div class='pai-actions'>
-        <button type='button' class='pai-link-btn' data-stop hidden>停止生成</button>
-        <button type='button' class='pai-link-btn' data-retry hidden>重试</button>
+        <button type='button' class='pai-link-btn' data-stop hidden disabled>停止生成</button>
+        <button type='button' class='pai-link-btn' data-retry hidden disabled>重试</button>
       </div>
     </div>
   </section>
@@ -108,6 +123,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     height: 0.95rem;
     flex: none;
     color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
   }
   .pai-btn:hover {
     color: hsl(var(--foreground) / 1);
@@ -122,8 +138,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     outline: 2px solid hsl(var(--primary) / 1);
     outline-offset: 2px;
   }
-  .pai-badge,
-  .ask-badge {
+  .pai-badge {
     display: inline-flex;
     align-items: center;
     height: 1.5rem;
@@ -132,6 +147,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     border-radius: 999px;
     background: hsl(var(--primary) / 0.1);
     color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
     font-size: 0.7rem;
     font-weight: 600;
     line-height: 1;
@@ -336,14 +352,22 @@ const aiConfig = defineAiConfig(Astro.props.config)
     gap: 0.85rem;
     margin-top: 0.4rem;
   }
-  .pai-status.is-error,
-  .ask-status.is-error {
-    color: hsl(0 70% 55%);
+  .pai-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-status.is-error {
+    color: hsl(0 80% 72%);
   }
   @media (prefers-reduced-motion: reduce) {
     .pai-bubble.is-streaming::after,
     .ask-bubble.is-streaming::after {
       animation: none;
+    }
+    .pai-btn,
+    .pai-icon-btn,
+    .pai-send,
+    .pai-link-btn {
+      transition: none;
     }
   }
 </style>
@@ -371,6 +395,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private stopBtn!: HTMLButtonElement
     private retryBtn!: HTMLButtonElement
     private badge!: HTMLElement
+    private triggers: HTMLButtonElement[] = []
+    private lastTrigger: HTMLButtonElement | null = null
     private history: HistoryItem[] = []
     private mode: 'tldr' | 'ask' = 'tldr'
     private busy = false
@@ -397,18 +423,29 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.stopBtn = this.querySelector<HTMLButtonElement>('[data-stop]')!
       this.retryBtn = this.querySelector<HTMLButtonElement>('[data-retry]')!
       this.badge = this.querySelector<HTMLElement>('[data-badge]')!
-
-      this.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((button) => {
+      this.triggers = [...this.querySelectorAll<HTMLButtonElement>('[data-act]')]
+      if (!this.panel.id) {
+        this.panel.id = `pai-panel-${Math.random().toString(36).slice(2, 8)}`
+      }
+      for (const trigger of this.triggers) {
+        trigger.setAttribute('aria-controls', this.panel.id)
+      }
+      this.triggers.forEach((button) => {
         button.addEventListener('click', () => {
+          this.lastTrigger = button
           const act = button.dataset.act
           if (act === 'tldr') void this.tldr()
           if (act === 'ask') this.openAsk()
         })
       })
-      this.querySelector<HTMLButtonElement>('[data-close]')!.addEventListener('click', () => {
-        if (this.busy) this.stop()
-        else this.cancelActive()
-        this.panel.hidden = true
+      this.querySelector<HTMLButtonElement>('[data-close]')!.addEventListener('click', () =>
+        this.closePanel()
+      )
+      this.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !this.panel.hidden) {
+          event.preventDefault()
+          this.closePanel()
+        }
       })
       this.stopBtn.addEventListener('click', () => this.stop())
       this.retryBtn.addEventListener('click', () => this.retry())
@@ -417,6 +454,27 @@ const aiConfig = defineAiConfig(Astro.props.config)
         event.preventDefault()
         void this.askAuthor()
       })
+      this.syncTriggerState()
+      this.updateActions()
+    }
+
+    private syncTriggerState() {
+      for (const trigger of this.triggers) {
+        const expanded = !this.panel.hidden && trigger.dataset.act === this.mode
+        trigger.setAttribute('aria-expanded', String(expanded))
+      }
+    }
+
+    private closePanel() {
+      const wasVisible = !this.panel.hidden
+      this.panel.hidden = true
+      this.syncTriggerState()
+      if (this.busy) this.stop()
+      else this.cancelActive()
+      if (!wasVisible) return
+      const target =
+        this.lastTrigger && this.lastTrigger.isConnected ? this.lastTrigger : this.triggers[0]
+      if (target) requestAnimationFrame(() => target.focus())
     }
 
     private setStatus(message: string, isError = false) {
@@ -430,8 +488,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
     }
 
     private updateActions() {
-      this.stopBtn.hidden = !this.busy
-      this.retryBtn.hidden = this.busy || !this.failure
+      const canStop = this.busy
+      const canRetry = !this.busy && Boolean(this.failure)
+      this.stopBtn.hidden = !canStop
+      this.stopBtn.disabled = !canStop
+      this.retryBtn.hidden = !canRetry
+      this.retryBtn.disabled = !canRetry
     }
 
     private setFailure(failure: Failure | null) {
@@ -467,6 +529,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           ? `仅依据本文回答，以「${this.dataset.author}」的口吻生成。`
           : '仅依据本文内容生成，请以原文为准。'
       if (mode === 'tldr') this.setStatus('')
+      this.syncTriggerState()
     }
 
     private cancelActive() {
@@ -475,6 +538,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller = null
       this.busy = false
       this.activeAsk = null
+      this.out.setAttribute('aria-busy', 'false')
+      this.thread.setAttribute('aria-busy', 'false')
       this.out.classList.remove('is-streaming')
       this.thread
         .querySelectorAll<HTMLElement>('.is-streaming')
@@ -494,6 +559,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.cancelActive()
       this.setFailure(failure)
       this.setStatus('已停止。')
+      if (!this.panel.hidden) requestAnimationFrame(() => this.retryBtn.focus())
     }
 
     private retry() {
@@ -513,6 +579,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller = new AbortController()
       this.setBusy(true)
       this.seq += 1
+      if (this.mode === 'tldr') this.out.setAttribute('aria-busy', 'true')
+      else this.thread.setAttribute('aria-busy', 'true')
+      if (!this.panel.hidden) requestAnimationFrame(() => this.stopBtn.focus())
       return { runId: this.seq, signal: this.controller.signal }
     }
 
@@ -536,7 +605,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.resetBtn.hidden = true
       this.badge.hidden = true
       this.setStatus('')
-      this.input.focus()
+      if (!this.panel.hidden) this.input.focus()
     }
 
     private appendMessage(role: 'user' | 'assistant', text: string): HTMLElement {
@@ -599,8 +668,13 @@ const aiConfig = defineAiConfig(Astro.props.config)
       } finally {
         if (runId === this.seq) {
           this.out.classList.remove('is-streaming')
+          this.out.setAttribute('aria-busy', 'false')
           this.setBusy(false)
           this.controller = null
+          if (!this.panel.hidden) {
+            if (this.failure) this.retryBtn.focus()
+            else (this.lastTrigger || this.triggers[0])?.focus()
+          }
         }
       }
     }
@@ -669,13 +743,17 @@ const aiConfig = defineAiConfig(Astro.props.config)
       } finally {
         if (runId === this.seq) {
           bubble.classList.remove('is-streaming')
+          this.thread.setAttribute('aria-busy', 'false')
           this.setBusy(false)
           this.controller = null
           this.activeAsk = null
           this.input.disabled = false
           this.submit.disabled = false
           this.submit.textContent = '发送'
-          this.input.focus()
+          if (!this.panel.hidden) {
+            if (this.failure) this.retryBtn.focus()
+            else this.input.focus()
+          }
         }
       }
     }

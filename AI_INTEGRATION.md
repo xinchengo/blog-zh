@@ -4,8 +4,8 @@
 
 ## 改动概览
 
-- 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。支持流式 **停止生成** 与失败/停止后的 **重试**（不重复用户消息、保留部分输出提示），缺失终止标记时显示「连接中断，回答可能不完整，请重试。」。
-- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、客户端 abort 取消上游读取。
+- 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。支持流式 **停止生成** 与失败/停止后的 **重试**（不重复用户消息、保留部分输出提示），缺失终止标记时显示「连接中断，回答可能不完整，请重试。」。可访问性与边界健壮性：原生 `<dialog>` 焦点陷阱/Esc 关闭/焦点归还、`aria-live`/`aria-busy` 流式状态、停止/重试禁用态与键盘可达、亮/暗对比度 ≥4.5:1、`prefers-reduced-motion` 降级、移动端安全区适配；错误文案、模型输出与 Pagefind 来源链接仅用安全 DOM API 渲染。
+- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、请求体流式读取并限制 64KB（超限取消）、客户端中止/断开返回 499 并中止上游与取消 reader/清理计时器。
 - 部署：`wrangler.jsonc`（生产 Worker `blog-zh`，保留原线上 Worker 名）+ `wrangler.staging.jsonc`（测试 Worker `blog-zh-ai-staging`，与生产隔离）。
 - CI：`deploy.yml` 增加仅 main 可执行的生产保护和可选的 `OPENAI_API_KEY` secret 同步步骤；新增 `deploy-staging.yml` 在 `feat/astro-ai` push 或手动触发时只部署 staging Worker。
 
@@ -24,7 +24,7 @@
 - `astro.config.ts`：仅新增开发期 `vite.server.proxy['/api'] -> http://127.0.0.1:8787`。
 - `.gitignore`：已有 `.dev.vars` / `.wrangler/` 忽略，新增保留 `!.dev.vars.example`。
 - `docs/AI_GO_LIVE.md`：上线手册（Forgejo token 权限、新建插件仓库、push feat 分支不碰 main、staging 部署与真实 LLM 流式验证、生产 gate/回滚、错误排查）。
-- `.dev.vars.example`、`LICENSE-ASTRO-AI-STARTER`、`THIRD_PARTY_NOTICES.md`、`scripts/*`：本地样例、上游 MIT 许可与测试脚本（含 `worker-unit-test.mjs`、`ai-client-unit-test.mjs`、`config-unit-test.mjs`、`mock-upstream.mjs`、`browser-smoke.cjs`、`browser-states.cjs`、`go-live-preflight.mjs`、`ts-extension-loader.mjs`）。
+- `.dev.vars.example`、`LICENSE-ASTRO-AI-STARTER`、`THIRD_PARTY_NOTICES.md`、`scripts/*`：本地样例、上游 MIT 许可与测试脚本（含 `worker-unit-test.mjs`、`ai-client-unit-test.mjs`、`config-unit-test.mjs`、`mock-upstream.mjs`、`browser-smoke.cjs`、`browser-states.cjs`、`browser-a11y.cjs`、`go-live-preflight.mjs`、`ts-extension-loader.mjs`）。
 
 ## 环境变量与绑定
 
@@ -42,7 +42,7 @@
 
 请求限制：body ≤64KB、prompt ≤2000 字符、input ≤32000、system ≤4000、history ≤8 条 ×4000、maxTokens 64..1024、上游连接/空闲超时默认 45 秒（可调）；错误映射不返回上游 body/Key。前端错误码包含 `upstream_auth`、`upstream_rate_limited`、`upstream_timeout`、`upstream_unreachable`、`empty_response`、`stream_interrupted`、`stream_error` 等，均有固定中文提示。
 
-流式/错误行为简述：Worker 忽略 SSE 注释/keepalive、跨 chunk 缓冲、`[DONE]`/`finish_reason` 终止；流内 error/`finish_reason:"error"` 归一化为 `{type:"error",code}`；无终止标记 EOF 有文本→`upstream_unreachable`、无文本→`empty_response`；连接/空闲超时→`upstream_timeout`（504/SSE error）；客户端 abort/断开时 abort 上游 fetch 并 cancel reader。前端 `ask()` 在缺失 `done`/`[DONE]` 时有部分文本→`stream_interrupted`，否则 `empty_response`；预 abort 不发请求；流中 abort 保留部分输出。UI 停止/重试不重复用户消息、保留部分输出提示。
+流式/错误行为简述：Worker 忽略 SSE 注释/keepalive、跨 chunk 缓冲、`[DONE]`/`finish_reason` 终止；流内 error/`finish_reason:"error"` 归一化为 `{type:"error",code}`；无终止标记 EOF 有文本→`upstream_unreachable`、无文本→`empty_response`；连接/空闲超时→`upstream_timeout`（504/SSE error）；客户端 abort/断开时返回 499、中止上游 fetch、取消 reader 并清理计时器。前端 `ask()` 在缺失 `done`/`[DONE]` 时有部分文本→`stream_interrupted`，否则 `empty_response`；预 abort 不发请求；流中 abort 保留部分输出；SSE 出错/异常会取消并释放 reader，`sessionStorage` 读取/解析/配额写入异常均安全回退。UI 停止/重试不重复用户消息、保留部分输出提示。
 
 ## 本地验证
 
@@ -56,8 +56,8 @@ CI=1 WRANGLER_SEND_METRICS=false npx --yes wrangler@4 dev --config wrangler.json
 
 # 单测与浏览器冒烟（Chromium 路径可按环境调整）
 node --experimental-strip-types scripts/config-unit-test.mjs
-node --experimental-strip-types scripts/worker-unit-test.mjs     # 19 项
-node --experimental-strip-types scripts/ai-client-unit-test.mjs  # 9 项
+node --experimental-strip-types scripts/worker-unit-test.mjs     # 25 项
+node --experimental-strip-types scripts/ai-client-unit-test.mjs  # 12 项
 NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
   SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/result.json \
   node scripts/browser-smoke.cjs
@@ -66,6 +66,11 @@ NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
 NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
   BASE_URL=http://127.0.0.1:8788 SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/states.json \
   node scripts/browser-states.cjs
+
+# 可访问性/对比度/reduced-motion/移动端安全区（需 mock 上游 + live 模式 worker，8788；使用 __force_slow__/__force_500__）
+NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
+  BASE_URL=http://127.0.0.1:8788 SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/a11y.json \
+  node scripts/browser-a11y.cjs
 
 # 只读上线预检（不写文件/不 push/不打印 token；自动探测相邻插件目录）
 node scripts/go-live-preflight.mjs

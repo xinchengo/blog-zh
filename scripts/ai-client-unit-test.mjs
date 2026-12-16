@@ -3,7 +3,7 @@ import { register } from 'node:module'
 
 register(new URL('./ts-extension-loader.mjs', import.meta.url))
 
-const { ask, AiError, errorText } = await import('../src/scripts/ai.ts')
+const { ask, AiError, errorText, cached } = await import('../src/scripts/ai.ts')
 
 const encoder = new TextEncoder()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -243,4 +243,123 @@ async function expectAiError(fn, code) {
   )
   assert.deepEqual(streamed, ['fallback'])
   console.log('PASS client handles JSON fallback for streaming requests')
+}
+
+{
+  const partial = []
+  let cancelled = false
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(
+        encoder.encode(
+          block({ type: 'meta', mode: 'live', model: 'm', mock: false }) +
+            block({ type: 'delta', text: '部分' }) +
+            block({ type: 'error', code: 'upstream_error', message: 'Upstream failed' })
+        )
+      )
+    },
+    cancel() {
+      cancelled = true
+    }
+  })
+  await withFetch(
+    async () =>
+      new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+      }),
+    async () => {
+      await expectAiError(
+        () => ask('hi', null, { stream: (delta) => partial.push(delta) }),
+        'upstream_error'
+      )
+    }
+  )
+  assert.deepEqual(partial, ['部分'])
+  assert.equal(cancelled, true)
+  console.log('PASS client cancels response reader after SSE error event')
+}
+
+{
+  const controller = new AbortController()
+  let streamController = null
+  await withFetch(
+    async (url, init) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          streamController = controller
+        },
+        cancel() {}
+      })
+      init.signal?.addEventListener(
+        'abort',
+        () => {
+          try {
+            streamController?.error(new DOMException('Aborted', 'AbortError'))
+          } catch {}
+        },
+        { once: true }
+      )
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      const promise = ask('hi', null, { signal: controller.signal })
+      await sleep(5)
+      controller.abort()
+      await expectAiError(() => promise, 'aborted')
+    }
+  )
+  console.log('PASS client maps abort during JSON response body read -> aborted')
+}
+
+{
+  const original = globalThis.sessionStorage
+  try {
+    const store = new Map()
+    let getThrows = false
+    let setThrows = false
+    globalThis.sessionStorage = {
+      getItem(key) {
+        if (getThrows) throw new Error('storage denied')
+        return store.get(key) ?? null
+      },
+      setItem(key, value) {
+        if (setThrows) throw new Error('QuotaExceededError')
+        store.set(key, value)
+      }
+    }
+    store.set('ai:bad', '{not valid json')
+    let calls = 0
+    const recovered = await cached('bad', async () => {
+      calls += 1
+      return { value: 1 }
+    })
+    assert.deepEqual(recovered, { value: 1 })
+    assert.equal(calls, 1)
+    assert.equal(store.get('ai:bad'), JSON.stringify({ value: 1 }))
+
+    const hit = await cached('bad', async () => {
+      calls += 1
+      return { value: 2 }
+    })
+    assert.deepEqual(hit, { value: 1 })
+    assert.equal(calls, 1)
+
+    getThrows = true
+    const unreadable = await cached('missing', async () => ({ value: 3 }))
+    assert.deepEqual(unreadable, { value: 3 })
+    getThrows = false
+
+    setThrows = true
+    const quota = await cached('quota', async () => ({ value: 4 }))
+    assert.deepEqual(quota, { value: 4 })
+    assert.equal(store.has('ai:quota'), false)
+    console.log('PASS cached handles malformed JSON, storage read errors, and quota write failures')
+  } finally {
+    if (original === undefined) delete globalThis.sessionStorage
+    else globalThis.sessionStorage = original
+  }
 }

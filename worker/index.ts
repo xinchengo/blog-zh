@@ -540,11 +540,13 @@ function transformUpstreamSse(
   meta: Record<string, unknown>,
   extraHeaders: Record<string, string>,
   abortController: AbortController,
-  timeoutMs: number
+  timeoutMs: number,
+  clientSignal?: AbortSignal
 ): Response {
   const reader = upstream.body!.getReader()
   let cancelledByClient = false
   let idleTimer: ReturnType<typeof setTimeout> | null = null
+  let detachClient = () => {}
   const clearIdle = () => {
     if (idleTimer !== null) {
       clearTimeout(idleTimer)
@@ -566,10 +568,17 @@ function transformUpstreamSse(
           out.close()
         } catch {}
       }
+      const stopUpstream = () => {
+        try {
+          abortController.abort()
+        } catch {}
+        reader.cancel().catch(() => {})
+      }
       const finish = () => {
         if (closed) return
         closed = true
         clearIdle()
+        stopUpstream()
         try {
           send({ type: 'done', text: fullText, ...meta })
           out.enqueue(encoder.encode('data: [DONE]\n\n'))
@@ -580,16 +589,35 @@ function transformUpstreamSse(
         if (closed) return
         closed = true
         clearIdle()
+        stopUpstream()
         try {
           send({ type: 'error', code, message: upstreamErrorMessage(code) })
         } catch {}
         closeOut()
       }
+      const onClientAbort = () => {
+        if (closed) return
+        cancelledByClient = true
+        closed = true
+        clearIdle()
+        stopUpstream()
+        closeOut()
+      }
+      if (clientSignal) {
+        if (clientSignal.aborted) {
+          cancelledByClient = true
+          closed = true
+          stopUpstream()
+          closeOut()
+        } else {
+          clientSignal.addEventListener('abort', onClientAbort, { once: true })
+          detachClient = () => clientSignal.removeEventListener('abort', onClientAbort)
+        }
+      }
       const armIdle = () => {
         clearIdle()
         idleTimer = setTimeout(() => {
           if (closed) return
-          abortController.abort()
           fail('upstream_timeout')
         }, timeoutMs)
       }
@@ -637,6 +665,7 @@ function transformUpstreamSse(
       }
 
       try {
+        if (closed) return
         send({ type: 'meta', ...meta })
         armIdle()
         while (!closed) {
@@ -671,8 +700,9 @@ function transformUpstreamSse(
         }
       } finally {
         clearIdle()
+        detachClient()
         try {
-          if (closed) await reader.cancel()
+          await reader.cancel()
         } catch {}
         try {
           reader.releaseLock()
@@ -682,6 +712,7 @@ function transformUpstreamSse(
     cancel() {
       cancelledByClient = true
       clearIdle()
+      detachClient()
       abortController.abort()
       reader.cancel().catch(() => {})
     }
@@ -700,8 +731,12 @@ async function handleLive(
     maxTokens: number
     wantsJson: boolean
     stream: boolean
-  }
+  },
+  requestSignal?: AbortSignal
 ): Promise<Response> {
+  if (requestSignal?.aborted) {
+    return errorResponse('aborted', 'Request aborted', 499, cors)
+  }
   const apiKey = (env.OPENAI_API_KEY || '').trim()
   const model = (env.OPENAI_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini'
   const meta = { mode: 'live', model, mock: false }
@@ -730,7 +765,24 @@ async function handleLive(
 
   const timeoutMs = upstreamTimeoutMs(env)
   const abortController = new AbortController()
-  const timer = setTimeout(() => abortController.abort(), timeoutMs)
+  let timedOut = false
+  let clientAborted = false
+  const onClientAbort = () => {
+    clientAborted = true
+    abortController.abort()
+  }
+  if (requestSignal) requestSignal.addEventListener('abort', onClientAbort, { once: true })
+  const detachRequest = () => {
+    if (requestSignal) requestSignal.removeEventListener('abort', onClientAbort)
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    abortController.abort()
+  }, timeoutMs)
+  const cleanup = () => {
+    clearTimeout(timer)
+    detachRequest()
+  }
   let upstream: Response
   try {
     upstream = await fetch(upstreamUrl(env), {
@@ -744,37 +796,50 @@ async function handleLive(
       signal: abortController.signal
     })
   } catch (error) {
-    clearTimeout(timer)
-    if (error instanceof Error && error.name === 'AbortError') {
+    cleanup()
+    if (clientAborted || requestSignal?.aborted) {
+      return errorResponse('aborted', 'Request aborted', 499, cors)
+    }
+    if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
       return errorResponse('upstream_timeout', upstreamErrorMessage('upstream_timeout'), 504, cors)
     }
     return errorResponse('upstream_unreachable', upstreamErrorMessage('upstream_unreachable'), 502, cors)
   }
 
   if (!upstream.ok) {
-    clearTimeout(timer)
     const detail = await readUpstreamErrorDetail(upstream)
+    cleanup()
     const code = classifyHttpStatus(upstream.status, detail)
     return errorResponse(code, upstreamErrorMessage(code), upstreamErrorStatus(code), cors)
   }
 
   const contentType = upstream.headers.get('content-type') || ''
   if (payload.stream && contentType.includes('text/event-stream') && upstream.body) {
-    clearTimeout(timer)
-    return transformUpstreamSse(upstream, meta, cors, abortController, timeoutMs)
+    cleanup()
+    return transformUpstreamSse(
+      upstream,
+      meta,
+      cors,
+      abortController,
+      timeoutMs,
+      requestSignal
+    )
   }
 
   let raw: string
   try {
     raw = await upstream.text()
   } catch (error) {
-    clearTimeout(timer)
-    if (error instanceof Error && error.name === 'AbortError') {
+    cleanup()
+    if (clientAborted || requestSignal?.aborted) {
+      return errorResponse('aborted', 'Request aborted', 499, cors)
+    }
+    if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
       return errorResponse('upstream_timeout', upstreamErrorMessage('upstream_timeout'), 504, cors)
     }
     return errorResponse('upstream_unreachable', 'Unable to read upstream response', 502, cors)
   } finally {
-    clearTimeout(timer)
+    cleanup()
   }
 
   let parsed: unknown
@@ -818,22 +883,64 @@ async function handleLive(
   )
 }
 
+type BodyReadResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: 'too_large' | 'read_error' }
+
+async function readRequestBodyLimited(request: Request, limit: number): Promise<BodyReadResult> {
+  const body = request.body
+  if (!body) return { ok: true, text: '' }
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value || !value.byteLength) continue
+      if (size + value.byteLength > limit) {
+        try {
+          await reader.cancel()
+        } catch {}
+        return { ok: false, reason: 'too_large' }
+      }
+      chunks.push(value)
+      size += value.byteLength
+    }
+  } catch {
+    return { ok: false, reason: 'read_error' }
+  } finally {
+    try {
+      reader.releaseLock()
+    } catch {}
+  }
+  if (!chunks.length) return { ok: true, text: '' }
+  const merged = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return { ok: true, text: decoder.decode(merged) }
+}
+
 async function handleChat(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  if (request.signal.aborted) {
+    return errorResponse('aborted', 'Request aborted', 499, cors)
+  }
   const declaredLength = Number(request.headers.get('Content-Length') || '0')
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     return errorResponse('payload_too_large', 'Request body is too large', 413, cors)
   }
 
-  let raw: string
-  try {
-    const buffer = await request.arrayBuffer()
-    if (buffer.byteLength > MAX_BODY_BYTES) {
+  const bodyResult = await readRequestBodyLimited(request, MAX_BODY_BYTES)
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === 'too_large') {
       return errorResponse('payload_too_large', 'Request body is too large', 413, cors)
     }
-    raw = decoder.decode(buffer)
-  } catch {
     return errorResponse('bad_request', 'Unable to read request body', 400, cors)
   }
+  const raw = bodyResult.text
 
   let body: unknown
   try {
@@ -927,7 +1034,7 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
     )
   }
 
-  return handleLive(env, cors, { prompt, input, system, history, maxTokens, wantsJson, stream })
+  return handleLive(env, cors, { prompt, input, system, history, maxTokens, wantsJson, stream }, request.signal)
 }
 
 const worker = {

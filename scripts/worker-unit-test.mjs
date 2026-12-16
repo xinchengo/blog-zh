@@ -650,3 +650,266 @@ function timeoutRace(promise, ms, label) {
   )
   console.log('PASS upstream non-2xx JSON errors (429/500/401/400) and HTTP 200 error body map without leaking details')
 }
+
+{
+  const env = { AI_MOCK: '1' }
+  const health = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/health`, { method: 'GET', headers: { Origin: ORIGIN } }),
+    env
+  )
+  assert.equal(health.status, 200)
+  const healthPayload = await health.json()
+  assert.equal(healthPayload.ok, true)
+  assert.equal(healthPayload.mode, 'mock')
+
+  const badChatMethod = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/chat`, { method: 'GET' }),
+    env
+  )
+  assert.equal(badChatMethod.status, 405)
+  assert.equal(badChatMethod.headers.get('allow'), 'POST, OPTIONS')
+  assert.equal((await badChatMethod.json()).error.code, 'method_not_allowed')
+
+  const badHealthMethod = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/health`, { method: 'POST' }),
+    env
+  )
+  assert.equal(badHealthMethod.status, 405)
+  assert.equal(badHealthMethod.headers.get('allow'), 'GET, OPTIONS')
+
+  const preflight = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/chat`, {
+      method: 'OPTIONS',
+      headers: { Origin: ORIGIN, 'Sec-Fetch-Site': 'same-origin' }
+    }),
+    env
+  )
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('access-control-allow-origin'), ORIGIN)
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS')
+
+  const unknown = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/unknown`, { method: 'POST' }),
+    env
+  )
+  assert.equal(unknown.status, 404)
+  assert.equal((await unknown.json()).error.code, 'not_found')
+  console.log('PASS method constraints, OPTIONS preflight headers, and unknown API routes')
+}
+
+{
+  const env = { AI_MOCK: '1' }
+  const rawRequest = (body, headers = {}) =>
+    new Request(`${ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body
+    })
+
+  for (const raw of ['', 'not json', '[]', 'null', '{}']) {
+    const response = await worker.fetch(rawRequest(raw), env)
+    assert.equal(response.status, 400, `expected 400 for body ${JSON.stringify(raw)}`)
+    assert.equal((await response.json()).error.code, 'bad_request')
+  }
+
+  const missingPrompt = await worker.fetch(rawRequest(JSON.stringify({ input: 'x' })), env)
+  assert.equal(missingPrompt.status, 400)
+
+  const tooLongInput = await worker.fetch(
+    chatRequest({ prompt: 'hi', input: 'a'.repeat(33000) }),
+    env
+  )
+  assert.equal(tooLongInput.status, 413)
+  assert.equal((await tooLongInput.json()).error.code, 'payload_too_large')
+
+  const declaredTooLarge = await worker.fetch(
+    rawRequest('{}', { 'Content-Length': '70000' }),
+    env
+  )
+  assert.equal(declaredTooLarge.status, 413)
+  assert.equal((await declaredTooLarge.json()).error.code, 'payload_too_large')
+
+  let chunkCancelled = false
+  const chunked = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('{"prompt":"'))
+      controller.enqueue(new Uint8Array(70000).fill(97))
+    },
+    cancel() {
+      chunkCancelled = true
+    }
+  })
+  const chunkedTooLarge = await worker.fetch(
+    new Request(`${ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: chunked,
+      duplex: 'half'
+    }),
+    env
+  )
+  assert.equal(chunkedTooLarge.status, 413)
+  assert.equal((await chunkedTooLarge.json()).error.code, 'payload_too_large')
+  assert.equal(chunkCancelled, true)
+  console.log('PASS empty/invalid JSON, input size, Content-Length, and streamed body limits')
+}
+
+{
+  const controller = new AbortController()
+  const request = new Request(`${ORIGIN}/api/ai/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'hi' }),
+    signal: controller.signal
+  })
+  controller.abort()
+  let fetchCalled = false
+  await withFetch(
+    async () => {
+      fetchCalled = true
+      throw new Error('should not be called')
+    },
+    async () => {
+      const response = await worker.fetch(request, liveEnv)
+      assert.equal(response.status, 499)
+      assert.equal((await response.json()).error.code, 'aborted')
+    }
+  )
+  assert.equal(fetchCalled, false)
+
+  const racing = new AbortController()
+  const racingRequest = new Request(`${ORIGIN}/api/ai/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'hi' }),
+    signal: racing.signal
+  })
+  let upstreamStarted = false
+  let upstreamAborted = false
+  await withFetch(
+    (url, init) =>
+      new Promise((resolve, reject) => {
+        upstreamStarted = true
+        init.signal?.addEventListener('abort', () => {
+          upstreamAborted = true
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      }),
+    async () => {
+      const pending = worker.fetch(racingRequest, liveEnv)
+      while (!upstreamStarted) await sleep(1)
+      racing.abort()
+      const response = await timeoutRace(pending, 1000, 'worker response after client abort')
+      assert.equal(response.status, 499)
+      assert.equal((await response.json()).error.code, 'aborted')
+    }
+  )
+  assert.equal(upstreamAborted, true)
+  console.log('PASS already-aborted and mid-flight client abort stop upstream work')
+}
+
+{
+  const started = Date.now()
+  let upstreamAborted = false
+  await withFetch(
+    async (url, init) => {
+      let streamController = null
+      const stream = new ReadableStream({
+        start(controller) {
+          streamController = controller
+          controller.enqueue(encoder.encode('{'))
+        },
+        cancel() {}
+      })
+      init.signal?.addEventListener('abort', () => {
+        upstreamAborted = true
+        try {
+          streamController?.error(new DOMException('Aborted', 'AbortError'))
+        } catch {}
+      })
+      return new Response(stream, {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      const response = await timeoutRace(
+        worker.fetch(chatRequest({ prompt: 'hi' }), {
+          ...liveEnv,
+          UPSTREAM_TIMEOUT_MS: '80'
+        }),
+        2000,
+        'upstream error body timeout'
+      )
+      assert.equal(response.status, 502)
+      assert.equal((await response.json()).error.code, 'upstream_error')
+      assert.ok(Date.now() - started < 1500)
+    }
+  )
+  assert.equal(upstreamAborted, true)
+  console.log('PASS stalled upstream error body is bounded by timeout and aborted')
+}
+
+{
+  let upstreamAborted = false
+  await withFetch(
+    async (url, init) => {
+      init.signal?.addEventListener('abort', () => {
+        upstreamAborted = true
+      })
+      return makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: '完成' } }] }))
+        send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]'))
+      }, init.signal)
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-1), '[DONE]')
+      await sleep(20)
+    }
+  )
+  assert.equal(upstreamAborted, true)
+  console.log('PASS SSE completion aborts upstream request for cleanup')
+}
+
+{
+  const controller = new AbortController()
+  const request = new Request(`${ORIGIN}/api/ai/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'hi', stream: true }),
+    signal: controller.signal
+  })
+  let upstreamAborted = false
+  await withFetch(
+    async (url, init) => {
+      init.signal?.addEventListener('abort', () => {
+        upstreamAborted = true
+      })
+      return openSseResponse(
+        sseBlock({ choices: [{ delta: { content: '开始' } }] }),
+        init.signal
+      )
+    },
+    async () => {
+      const response = await worker.fetch(request, liveEnv)
+      const reader = response.body.getReader()
+      let text = ''
+      while (!text.includes('开始')) {
+        const { value, done } = await timeoutRace(reader.read(), 1000, 'first delta before request abort')
+        assert.equal(done, false)
+        text += decoder.decode(value, { stream: true })
+      }
+      controller.abort()
+      await sleep(20)
+      assert.equal(upstreamAborted, true)
+      while (true) {
+        const { done } = await timeoutRace(reader.read(), 1000, 'response stream close after abort')
+        if (done) break
+      }
+    }
+  )
+  console.log('PASS client abort during SSE aborts upstream and closes response stream')
+}

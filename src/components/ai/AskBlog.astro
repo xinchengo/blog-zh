@@ -13,7 +13,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
     class='ask-fab'
     type='button'
     aria-label='问博客 AI'
-    aria-keyshortcuts='Control+/'
+    aria-haspopup='dialog'
+    aria-controls='ask-dialog'
+    aria-keyshortcuts='Control+/ Meta+/'
     title='问博客（Ctrl+/）'
   >
     <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
@@ -23,7 +25,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
     <span class='ask-fab-text'>问博客</span>
   </button>
 
-  <dialog class='ask-dialog' aria-labelledby='ask-dialog-title'>
+  <dialog
+    class='ask-dialog'
+    id='ask-dialog'
+    aria-labelledby='ask-dialog-title'
+    aria-describedby='ask-dialog-hint'
+  >
     <div class='ask-card'>
       <header class='ask-head'>
         <div class='ask-heading'>
@@ -42,7 +49,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       </header>
 
       <div class='ask-body' data-body>
-        <p class='ask-hint'>只根据本站文章回答，并给出参考来源。</p>
+        <p class='ask-hint' id='ask-dialog-hint'>只根据本站文章回答，并给出参考来源。</p>
         <form class='ask-form' data-form>
           <input
             class='ask-input'
@@ -57,14 +64,14 @@ const aiConfig = defineAiConfig(Astro.props.config)
           />
           <button class='ask-submit' type='submit' data-submit>提问</button>
         </form>
-        <p class='ask-status' data-status role='status' aria-live='polite'></p>
+        <p class='ask-status' data-status role='status' aria-live='polite' aria-atomic='true'></p>
         <div class='ask-actions'>
-          <button type='button' class='ask-reset' data-stop hidden>停止生成</button>
-          <button type='button' class='ask-reset' data-retry hidden>重试</button>
+          <button type='button' class='ask-reset' data-stop hidden disabled>停止生成</button>
+          <button type='button' class='ask-reset' data-retry hidden disabled>重试</button>
         </div>
 
         <div class='ask-thread' data-thread hidden>
-          <div class='ask-msgs' data-msgs></div>
+          <div class='ask-msgs' data-msgs role='log' aria-live='polite' aria-relevant='additions text' aria-busy='false'></div>
           <div class='ask-sources' data-sources hidden></div>
           <div class='ask-foot'>
             <span>回答仅依据本站文章，由 AI 生成，请以原文为准。</span>
@@ -85,8 +92,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
   }
   .ask-fab {
     position: fixed;
-    right: 5.5rem;
-    bottom: 2rem;
+    right: calc(5.5rem + env(safe-area-inset-right, 0px));
+    bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
     z-index: 40;
     display: inline-flex;
     align-items: center;
@@ -114,6 +121,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     height: 1.05rem;
     flex: none;
     color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
   }
   .ask-fab:hover {
     border-color: hsl(var(--primary) / 0.6);
@@ -130,9 +138,14 @@ const aiConfig = defineAiConfig(Astro.props.config)
     outline-offset: 2px;
   }
   .ask-dialog {
-    width: min(680px, calc(100vw - 1.5rem));
+    width: min(
+      680px,
+      calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+    );
     max-width: none;
-    max-height: calc(100dvh - 2rem);
+    max-height: calc(
+      100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
     margin: auto;
     padding: 0;
     border: 1px solid hsl(var(--border) / 1);
@@ -167,7 +180,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
     display: flex;
     flex-direction: column;
     min-height: 0;
-    max-height: calc(100dvh - 2rem);
+    max-height: calc(
+      100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
   }
   .ask-head {
     flex: none;
@@ -186,6 +201,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     align-items: center;
     gap: 0.35rem;
     color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -207,6 +223,22 @@ const aiConfig = defineAiConfig(Astro.props.config)
     align-items: center;
     gap: 0.5rem;
     flex: none;
+  }
+  .ask-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 1.5rem;
+    padding: 0 0.55rem;
+    border: 1px solid hsl(var(--primary) / 0.3);
+    border-radius: 999px;
+    background: hsl(var(--primary) / 0.1);
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
   .ask-close {
     display: inline-flex;
@@ -373,6 +405,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .ask-src-link:hover {
     border-color: hsl(var(--primary) / 0.5);
     color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
   }
   .ask-foot {
     display: flex;
@@ -398,10 +431,16 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .ask-reset:hover {
     color: hsl(var(--foreground) / 1);
   }
+  .ask-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .ask-status.is-error {
+    color: hsl(0 80% 72%);
+  }
   @media (max-width: 640px) {
     .ask-fab {
-      right: 4rem;
-      bottom: 1.75rem;
+      right: calc(4rem + env(safe-area-inset-right, 0px));
+      bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
       width: 2.75rem;
       padding: 0;
     }
@@ -409,12 +448,18 @@ const aiConfig = defineAiConfig(Astro.props.config)
       display: none;
     }
     .ask-dialog {
-      width: calc(100vw - 1rem);
-      max-height: calc(100dvh - 1rem);
+      width: calc(
+        100vw - 1rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+      );
+      max-height: calc(
+        100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
       border-radius: 0.85rem;
     }
     .ask-card {
-      max-height: calc(100dvh - 1rem);
+      max-height: calc(
+        100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
     }
     .ask-head,
     .ask-body {
@@ -426,8 +471,14 @@ const aiConfig = defineAiConfig(Astro.props.config)
     .ask-dialog[open] .ask-card {
       animation: none;
     }
-    .ask-fab {
+    .ask-fab,
+    .ask-close,
+    .ask-submit,
+    .ask-src-link {
       transition: none;
+    }
+    .ask-fab:hover {
+      transform: none;
     }
   }
 </style>
@@ -512,6 +563,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
   class AskBlog extends HTMLElement {
     private dialog!: HTMLDialogElement
+    private fab!: HTMLButtonElement
+    private closeBtn!: HTMLButtonElement
     private input!: HTMLInputElement
     private form!: HTMLFormElement
     private submit!: HTMLButtonElement
@@ -534,12 +587,15 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private llmsFull: Promise<string> | null = null
     private failure: { question: string; wrap: HTMLElement | null } | null = null
     private activeRun: { question: string; wrap: HTMLElement | null } | null = null
+    private lastFocus: HTMLElement | null = null
 
     connectedCallback() {
       if (this.dataset.ready === '1') return
       this.dataset.ready = '1'
 
       this.dialog = this.querySelector<HTMLDialogElement>('dialog')!
+      this.fab = this.querySelector<HTMLButtonElement>('.ask-fab')!
+      this.closeBtn = this.querySelector<HTMLButtonElement>('[data-close]')!
       this.input = this.querySelector<HTMLInputElement>('[data-input]')!
       this.form = this.querySelector<HTMLFormElement>('[data-form]')!
       this.submit = this.querySelector<HTMLButtonElement>('[data-submit]')!
@@ -556,9 +612,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       if (!this.base.startsWith('/')) this.base = '/' + this.base
 
       this.querySelector<HTMLButtonElement>('.ask-fab')!.addEventListener('click', () => this.open())
-      this.querySelector<HTMLButtonElement>('[data-close]')!.addEventListener('click', () =>
-        this.dialog.close()
-      )
+      this.closeBtn.addEventListener('click', () => this.dialog.close())
       this.resetBtn.addEventListener('click', () => this.reset())
       this.stopBtn.addEventListener('click', () => this.stop())
       this.retryBtn.addEventListener('click', () => this.retry())
@@ -569,9 +623,39 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.dialog.addEventListener('click', (event) => {
         if (event.target === this.dialog) this.dialog.close()
       })
+      this.dialog.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') return
+        const focusable = [
+          ...this.dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ].filter(
+          (element) =>
+            !element.hasAttribute('hidden') &&
+            !element.closest('[hidden]') &&
+            element.getAttribute('aria-hidden') !== 'true'
+        )
+        if (!focusable.length) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        const active = document.activeElement
+        if (event.shiftKey) {
+          if (active === first || !focusable.includes(active as HTMLElement)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !focusable.includes(active as HTMLElement)) {
+          event.preventDefault()
+          first.focus()
+        }
+      })
       this.dialog.addEventListener('close', () => {
         if (this.busy) this.stop()
         else this.cancelActive()
+        const target =
+          this.lastFocus && this.lastFocus.isConnected ? this.lastFocus : this.fab
+        this.lastFocus = null
+        requestAnimationFrame(() => target.focus())
       })
       document.addEventListener('keydown', (event) => {
         if ((event.ctrlKey || event.metaKey) && event.key === '/') {
@@ -579,10 +663,16 @@ const aiConfig = defineAiConfig(Astro.props.config)
           this.open()
         }
       })
+      this.updateActions()
     }
 
     private open() {
-      if (!this.dialog.open) this.dialog.showModal()
+      if (!this.dialog.open) {
+        const active = document.activeElement
+        this.lastFocus =
+          active instanceof HTMLElement && active !== document.body ? active : null
+        this.dialog.showModal()
+      }
       requestAnimationFrame(() => this.input.focus())
     }
 
@@ -597,8 +687,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
     }
 
     private updateActions() {
-      this.stopBtn.hidden = !this.busy
-      this.retryBtn.hidden = this.busy || !this.failure
+      const canStop = this.busy
+      const canRetry = !this.busy && Boolean(this.failure)
+      this.stopBtn.hidden = !canStop
+      this.stopBtn.disabled = !canStop
+      this.retryBtn.hidden = !canRetry
+      this.retryBtn.disabled = !canRetry
     }
 
     private setFailure(failure: { question: string; wrap: HTMLElement | null } | null) {
@@ -608,6 +702,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
     private setBusy(busy: boolean) {
       this.busy = busy
+      this.msgs.setAttribute('aria-busy', String(busy))
       this.updateActions()
     }
 
@@ -618,6 +713,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller = null
       this.busy = false
       this.activeRun = null
+      this.msgs.setAttribute('aria-busy', 'false')
       this.msgs
         .querySelectorAll<HTMLElement>('.is-streaming')
         .forEach((el) => el.classList.remove('is-streaming'))
@@ -635,6 +731,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
         : null
       this.cancelActive(true)
       if (failure) this.setFailure(failure)
+      if (this.dialog.open) requestAnimationFrame(() => this.retryBtn.focus())
     }
 
     private retry() {
@@ -684,7 +781,13 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
     private renderSources(pages: Page[]) {
       this.sources.replaceChildren()
-      if (!pages.length) {
+      const valid = pages
+        .map((page) => {
+          const url = safePath(page.url)
+          return url ? { ...page, url } : null
+        })
+        .filter((page): page is Page => Boolean(page))
+      if (!valid.length) {
         this.sources.hidden = true
         return
       }
@@ -692,7 +795,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       label.className = 'ask-src-label'
       label.textContent = '参考文章'
       this.sources.appendChild(label)
-      for (const page of pages) {
+      for (const page of valid) {
         const link = document.createElement('a')
         link.className = 'ask-src-link'
         link.href = page.url
@@ -832,6 +935,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.input.disabled = true
       this.submit.disabled = true
       this.submit.textContent = '思考中…'
+      if (this.dialog.open) requestAnimationFrame(() => this.stopBtn.focus())
 
       if (!isRetry) this.appendMessage('user', question)
       const bubble = this.appendMessage('assistant', '')
@@ -916,7 +1020,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
           this.input.disabled = false
           this.submit.disabled = false
           this.submit.textContent = '提问'
-          this.input.focus()
+          if (this.dialog.open) {
+            if (this.failure) this.retryBtn.focus()
+            else this.input.focus()
+          }
         }
       }
     }
