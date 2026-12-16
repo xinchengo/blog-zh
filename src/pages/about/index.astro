@@ -1,0 +1,43 @@
+---
+import PageLayout from '@/layouts/CommonPage.astro'
+
+const headings = [{ depth: 2, slug: 'friends', text: '友链' }]
+
+const friends = [
+  { name: "Bauklotze's World", link: 'https://www.bauklotze.top/' },
+  { name: "Mirawind's Blog", link: 'https://mirawind.vercel.app/' }
+]
+---
+
+<PageLayout title='关于' {headings}>
+  <p>我是铝行者一号，是中国科学技术大学少年班学院 24 级（2400）人工智能专业的一名学生。</p>
+  <ul>
+    <li>
+      很多网站上的 ID 是 <code>xinchengo</code>，请把它读作“xinchen-go”，而不是“xx 狗”或者其他的变体。
+    </li>
+    <li>
+      前 OIer，但是 OI 水平很菜，<a href='https://oier.baoshuo.dev/oier/103091' target='_blank'>OIerDb 链接</a>。
+    </li>
+    <li>
+      来自武汉，坚信<a href='https://www.wfls.com.cn/' target='_blank'>武汉外国语学校</a>是华中地区最好的中学（勿喷），来到大学后我并不觉得作息时间发生了很大的变化。
+    </li>
+    <li>以 Macbook Air (13.6 inch, 2022) 作为主力机。</li>
+    <li>
+      可以通过 <a href='mailto:xinch6li@gmail.com'>xinch6li@gmail.com</a> 联系我，或者访问
+      <a href='https://github.com/xinchengo/' target='_blank'>GitHub</a>。
+    </li>
+  </ul>
+
+  <h2 id='friends'>友链</h2>
+  <ul>
+    {
+      friends.map((f) => (
+        <li>
+          <a href={f.link} target='_blank' rel='noopener noreferrer'>
+            {f.name}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</PageLayout>

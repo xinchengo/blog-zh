@@ -1,0 +1,42 @@
+---
+import links from '@/public/links.json'
+import PageLayout from '@/layouts/CommonPage.astro'
+import FriendList from '@/components/links/FriendList.astro'
+import config from 'virtual:config'
+
+const headings = [
+  { depth: 2, slug: 'common-links', text: '友链' },
+  { depth: 2, slug: 'apply-links', text: '申请友链' }
+]
+
+const { friends } = links
+const linksConf = config.integ.links
+---
+
+<PageLayout title='Links' {headings}>
+  <h2 id='common-links'>友链</h2>
+  <FriendList list={friends[0]} />
+
+  <h2 id='apply-links'>申请友链</h2>
+  <p>本站信息（点击复制）：</p>
+  <blockquote class='not-prose grid grid-cols-[auto_1fr] gap-x-2 break-words border-s-4 ps-4'>
+    {
+      linksConf.applyTip.map(({ name, val }) => {
+        const script = `navigator.clipboard.writeText('${val}');document.dispatchEvent(new CustomEvent('toast',{detail:{message:'Copied "${val}" to clipboard!'}}))`
+        return (
+          <>
+            <span class='text-end'>{name}:</span>
+            <samp class='cursor-pointer' onclick={script}>
+              {val}
+            </samp>
+          </>
+        )
+      })
+    }
+  </blockquote>
+
+  <p>
+    可以<a href='https://github.com/xinchengo/blog-zh' target='_blank'>提交 PR</a
+    >申请友链，申请时请确保站点可以正常访问且内容合法。
+  </p>
+</PageLayout>

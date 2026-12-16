@@ -1,0 +1,32 @@
+{
+  "friends": [
+    {
+      "id_name": "friends",
+      "desc": "友情链接",
+      "link_list": [
+        {
+          "name": "Bauklotze's World",
+          "intro": "Wesley / Bauklotze 的个人站点",
+          "link": "https://www.bauklotze.top/",
+          "avatar": "/avatar/wesley.png"
+        },
+        {
+          "name": "Mirawind's Blog",
+          "intro": "Mirawind 的博客",
+          "link": "https://mirawind.vercel.app/",
+          "avatar": "/avatar/mirawind.png"
+        }
+      ]
+    },
+    {
+      "id_name": "inactive-links",
+      "desc": "",
+      "link_list": []
+    },
+    {
+      "id_name": "special-links",
+      "desc": "",
+      "link_list": []
+    }
+  ]
+}
