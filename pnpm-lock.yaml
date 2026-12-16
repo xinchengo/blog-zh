@@ -17,6 +17,9 @@ importers:
       '@astrojs/rss':
         specifier: 4.0.18
         version: 4.0.18
+      '@unocss/reset':
+        specifier: ^66.14.0
+        version: 66.14.0
       '@waline/client':
         specifier: ^3.15.2
         version: 3.17.0(typescript@6.0.3)
