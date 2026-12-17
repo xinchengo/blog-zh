@@ -725,7 +725,9 @@ async function expectAiError(fn, code) {
     },
     async () => {
       const { root } = makeRoot()
-      await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]))
+      await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]), {
+        concurrency: 1
+      })
       assert.deepEqual(payloads, [2, 1])
       assert.deepEqual(progress, [
         [2, 3],
@@ -747,7 +749,7 @@ async function expectAiError(fn, code) {
     },
     async () => {
       const { blocks, root } = makeRoot()
-      await rewriteBlocks(root, 'tr', undefined, { batchChars: 6000 })
+      await rewriteBlocks(root, 'tr', undefined, { batchChars: 6000, concurrency: 1 })
       assert.deepEqual(configuredPayloads, [1, 1, 1])
       assert.ok(blocks.every((block) => block.innerHTML.startsWith('<p>译')))
     }
@@ -782,11 +784,332 @@ async function expectAiError(fn, code) {
       })
     },
     async () => {
-      await rewriteBlocks(root, 'tr')
+      await rewriteBlocks(root, 'tr', undefined, { concurrency: 1 })
     }
   )
   assert.deepEqual(sizes, [60, 60, 1])
   console.log('PASS rewriteBlocks caps each batch at 60 blocks to keep model output bounded')
+}
+
+{
+  const makeBlocks = (tag) =>
+    [0, 1, 2, 3].map((index) => ({
+      innerHTML: `<p>${tag} block ${index} ${'x'.repeat(700)}</p>`,
+      textContent: `${tag} block ${index} ${'x'.repeat(700)}`,
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }))
+  const makeRoot = (blocks) => ({
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  })
+  const delays = [40, 5, 25, 10]
+  const runConcurrent = async (tag, concurrency) => {
+    const blocks = makeBlocks(tag)
+    const root = makeRoot(blocks)
+    let active = 0
+    let maxActive = 0
+    let calls = 0
+    const started = []
+    const progress = []
+    await withFetch(
+      async (url, init) => {
+        const body = JSON.parse(init.body)
+        const match = new RegExp(`${tag} block (\\d+)`).exec(body.input.blocks[0])
+        const id = match ? Number(match[1]) : -1
+        calls += 1
+        started.push(id)
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        await sleep(delays[id] ?? 5)
+        active -= 1
+        const parsed = {
+          blocks: body.input.blocks.map((html) =>
+            html.replace(`${tag} block ${id}`, `译文 ${id}`)
+          )
+        }
+        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      },
+      async () => {
+        await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]), {
+          batchChars: 1400,
+          concurrency
+        })
+      }
+    )
+    assert.equal(calls, 4)
+    assert.equal(maxActive, Math.min(concurrency, 4))
+    assert.deepEqual(started.slice(0, 2), [0, 1])
+    assert.equal(progress.length, 4)
+    assert.deepEqual(progress.at(-1), [4, 4])
+    for (let i = 1; i < progress.length; i += 1) {
+      assert.ok(progress[i][0] >= progress[i - 1][0])
+      assert.equal(progress[i][1], 4)
+    }
+    blocks.forEach((block, index) => {
+      assert.ok(block.innerHTML.includes(`译文 ${index}`), `block ${index} should keep order`)
+    })
+  }
+  await runConcurrent('alpha', 2)
+  await runConcurrent('beta', 3)
+  console.log(
+    'PASS rewriteBlocks runs batches with limited configurable concurrency, preserves block order and monotonic progress'
+  )
+}
+
+{
+  const blocks = [0, 1, 2, 3].map((index) => ({
+    innerHTML: `<p>fail block ${index} ${'x'.repeat(700)}</p>`,
+    textContent: `fail block ${index} ${'x'.repeat(700)}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  let events = 0
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => {
+      events += 1
+      return true
+    }
+  }
+  let calls = 0
+  let aborted = 0
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const match = /fail block (\d+)/.exec(body.input.blocks[0])
+      const id = match ? Number(match[1]) : -1
+      calls += 1
+      if (id === 0) {
+        await sleep(5)
+        return new Response(
+          JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests' } }),
+          { status: 429, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const parsed = { blocks: body.input.blocks }
+          resolve(
+            new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            })
+          )
+        }, 500)
+        init.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            aborted += 1
+            reject(new DOMException('Aborted', 'AbortError'))
+          },
+          { once: true }
+        )
+      })
+    },
+    async () => {
+      await expectAiError(
+        () => rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 }),
+        'rate_limited'
+      )
+    }
+  )
+  assert.equal(calls, 2)
+  assert.equal(aborted, 1)
+  assert.equal(events, 0)
+  assert.ok(blocks.every((block, index) => block.innerHTML.includes(`fail block ${index}`)))
+  console.log(
+    'PASS rewriteBlocks cancels in-flight batches and stops scheduling after a fatal error'
+  )
+}
+
+{
+  const blocks = [0, 1, 2, 3].map((index) => ({
+    innerHTML: `<p>abort block ${index} ${'x'.repeat(700)}</p>`,
+    textContent: `abort block ${index} ${'x'.repeat(700)}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const controller = new AbortController()
+  let calls = 0
+  let aborted = 0
+  await withFetch(
+    async (url, init) => {
+      calls += 1
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const parsed = { blocks: [] }
+          resolve(
+            new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            })
+          )
+        }, 500)
+        init.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            aborted += 1
+            reject(new DOMException('Aborted', 'AbortError'))
+          },
+          { once: true }
+        )
+      })
+    },
+    async () => {
+      const promise = rewriteBlocks(root, 'tr', undefined, {
+        batchChars: 1400,
+        concurrency: 2,
+        signal: controller.signal
+      })
+      await sleep(5)
+      controller.abort()
+      await expectAiError(() => promise, 'aborted')
+    }
+  )
+  assert.equal(calls, 2)
+  assert.equal(aborted, 2)
+  assert.ok(blocks.every((block, index) => block.innerHTML.includes(`abort block ${index}`)))
+  console.log('PASS rewriteBlocks aborts all concurrent batches when the caller aborts')
+}
+
+{
+  const blocks = [0, 1].map((index) => ({
+    innerHTML: `<p>retry block ${index} ${'x'.repeat(700)}</p>`,
+    textContent: `retry block ${index} ${'x'.repeat(700)}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const attempts = {}
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const match = /retry block (\d+)/.exec(body.input.blocks[0])
+      const id = match ? Number(match[1]) : -1
+      attempts[id] = (attempts[id] || 0) + 1
+      if (id === 0 && attempts[id] === 1) {
+        return new Response(
+          JSON.stringify({ error: { code: 'upstream_unreachable', message: 'temporary' } }),
+          { status: 502, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      const parsed = {
+        blocks: body.input.blocks.map((html) =>
+          html.replace(`retry block ${id}`, `重试成功 ${id}`)
+        )
+      }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
+    }
+  )
+  assert.deepEqual(attempts, { 0: 2, 1: 1 })
+  assert.ok(blocks[0].innerHTML.includes('重试成功 0'))
+  assert.ok(blocks[1].innerHTML.includes('重试成功 1'))
+  console.log('PASS rewriteBlocks keeps transient retries working inside concurrent batches')
+}
+
+{
+  const original = globalThis.localStorage
+  const store = new Map()
+  globalThis.localStorage = {
+    get length() {
+      return store.size
+    },
+    key(index) {
+      return [...store.keys()][index] ?? null
+    },
+    getItem(key) {
+      return store.get(key) ?? null
+    },
+    setItem(key, value) {
+      store.set(key, String(value))
+    },
+    removeItem(key) {
+      store.delete(key)
+    }
+  }
+  try {
+    const blocks = [0, 1, 2, 3].map((index) => ({
+      innerHTML: `<p>cache block ${index} ${'x'.repeat(700)}</p>`,
+      textContent: `cache block ${index} ${'x'.repeat(700)}`,
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }))
+    const root = {
+      innerHTML: blocks.map((block) => block.innerHTML).join(''),
+      dataset: {},
+      querySelectorAll: () => blocks,
+      dispatchEvent: () => true
+    }
+    let calls = 0
+    await withFetch(
+      async (url, init) => {
+        const body = JSON.parse(init.body)
+        const match = /cache block (\d+)/.exec(body.input.blocks[0])
+        const id = match ? Number(match[1]) : -1
+        calls += 1
+        await sleep(id === 0 ? 20 : 5)
+        const parsed = {
+          blocks: body.input.blocks.map((html) =>
+            html.replace(`cache block ${id}`, `缓存译文 ${id}`)
+          )
+        }
+        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      },
+      async () => {
+        await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
+        assert.equal(calls, 4)
+        assert.equal(
+          [...store.keys()].filter((key) => key.startsWith('pai:cache:v1:rewrite:')).length,
+          4
+        )
+        restoreBlocks(root)
+        await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
+        assert.equal(calls, 4)
+        blocks.forEach((block, index) => {
+          assert.ok(block.innerHTML.includes(`缓存译文 ${index}`))
+        })
+      }
+    )
+  } finally {
+    if (original === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = original
+  }
+  console.log('PASS rewriteBlocks reuses per-batch cache with concurrent batches')
 }
 
 {

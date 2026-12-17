@@ -34,6 +34,7 @@ export type AiConfig = {
   defaultModel: string
   models: AiModel[]
   translateBatchChars: number
+  translateConcurrency: number
   maxTokens: AiMaxTokensConfig
 }
 
@@ -45,6 +46,7 @@ export type AiConfigOverrides = {
   defaultModel?: string
   models?: AiModel[]
   translateBatchChars?: number
+  translateConcurrency?: number
   maxTokens?: Partial<AiMaxTokensConfig>
 }
 
@@ -68,13 +70,11 @@ export const defaultAiConfig: AiConfig = {
   defaultModel: 'deepseek-flash',
   models: [
     { id: 'deepseek-flash', label: 'DeepSeek Flash' },
-    { id: 'deepseek-flash-2', label: 'DeepSeek Flash 2' },
     { id: 'qwen-flash', label: 'Qwen Flash' },
-    { id: 'qwen3.8-flash-next', label: 'Qwen 3.8 Flash Next' },
-    { id: 'qwen3.8-flash-next-2', label: 'Qwen 3.8 Flash Next 2' },
     { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
   ],
   translateBatchChars: 12000,
+  translateConcurrency: 2,
   maxTokens: {
     tldr: 600,
     author: 700,
@@ -103,6 +103,8 @@ export function defineAiConfig(overrides: AiConfigOverrides = {}): AiConfig {
     defaultModel: overrides.defaultModel ?? defaultAiConfig.defaultModel,
     models: (overrides.models ?? defaultAiConfig.models).map((model) => ({ ...model })),
     translateBatchChars: overrides.translateBatchChars ?? defaultAiConfig.translateBatchChars,
+    translateConcurrency:
+      overrides.translateConcurrency ?? defaultAiConfig.translateConcurrency,
     maxTokens: {
       tldr: overrides.maxTokens?.tldr ?? defaultAiConfig.maxTokens.tldr,
       author: overrides.maxTokens?.author ?? defaultAiConfig.maxTokens.author,

@@ -24,6 +24,7 @@ export type RewriteOptions = {
   endpoint?: string
   maxTokens?: number
   batchChars?: number
+  concurrency?: number
   model?: string
   signal?: AbortSignal
   onMeta?: (meta: AiMeta) => void
@@ -613,6 +614,8 @@ const blockSnapshots = new WeakMap<HTMLElement, Array<{ element: HTMLElement; ht
 const MIN_BATCH_CHARS = 500
 const MAX_BATCH_CHARS = 20000
 const MAX_BLOCKS_PER_BATCH = 60
+const MIN_TRANSLATE_CONCURRENCY = 1
+const MAX_TRANSLATE_CONCURRENCY = 4
 const REWRITE_CACHE_VERSION = 3
 const MAX_TRANSIENT_ATTEMPTS = 3
 const TRANSIENT_RETRY_DELAY_MS = 500
@@ -670,6 +673,17 @@ function batchCharsLimit(value: unknown): number {
   const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
   const safe = Number.isFinite(base) && base > 0 ? base : 12000
   return Math.min(MAX_BATCH_CHARS, Math.max(MIN_BATCH_CHARS, Math.round(safe)))
+}
+
+function concurrencyLimit(value: unknown): number {
+  const fallback = defaultAiConfig.translateConcurrency
+  const parsed = Number(value ?? fallback)
+  const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+  const safe = Number.isFinite(base) && base > 0 ? base : 2
+  return Math.min(
+    MAX_TRANSLATE_CONCURRENCY,
+    Math.max(MIN_TRANSLATE_CONCURRENCY, Math.round(safe))
+  )
 }
 
 function restoreHeadingAnchor(block: HTMLElement, anchorHtml: string, id: string): void {
@@ -762,6 +776,7 @@ export async function rewriteBlocks(
   }
   if (cur.length) batches.push(cur)
   const maxTokens = options.maxTokens ?? defaultAiConfig.maxTokens.translate
+  const concurrency = concurrencyLimit(options.concurrency)
   let done = 0
   const total = payloads.length
 
@@ -784,8 +799,12 @@ export async function rewriteBlocks(
     onProgress?.(done, total)
   }
 
-  const processBatch = async (items: typeof payloads, attempt = 1): Promise<void> => {
-    if (options.signal?.aborted) throw new AiError('aborted')
+  const processBatch = async (
+    items: typeof payloads,
+    attempt = 1,
+    signal?: AbortSignal
+  ): Promise<void> => {
+    if (signal?.aborted) throw new AiError('aborted')
     const payloadHtml = items.map((item) => item.html)
     const key = cacheKey(
       'rewrite',
@@ -803,7 +822,7 @@ export async function rewriteBlocks(
             maxTokens,
             model: options.model,
             endpoint: options.endpoint,
-            signal: options.signal,
+            signal,
             onMeta: options.onMeta
           })
           const list: unknown = res?.blocks
@@ -818,28 +837,62 @@ export async function rewriteBlocks(
         },
         { shouldCache: (value) => value.length === items.length }
       )
+      if (signal?.aborted) throw new AiError('aborted')
       applyResult(items, out)
     } catch (error) {
-      if (options.signal?.aborted) throw error
+      if (signal?.aborted) throw error
       if (
         TRANSIENT_REWRITE_CODES.has(rewriteErrorCode(error)) &&
         attempt < MAX_TRANSIENT_ATTEMPTS
       ) {
         await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS))
-        if (options.signal?.aborted) throw new AiError('aborted')
-        return processBatch(items, attempt + 1)
+        if (signal?.aborted) throw new AiError('aborted')
+        return processBatch(items, attempt + 1, signal)
       }
       if (items.length > 1 && isRetryableRewriteError(error)) {
         const mid = Math.ceil(items.length / 2)
-        await processBatch(items.slice(0, mid))
-        if (!options.signal?.aborted) await processBatch(items.slice(mid))
+        await processBatch(items.slice(0, mid), 1, signal)
+        if (!signal?.aborted) await processBatch(items.slice(mid), 1, signal)
         return
       }
       throw error
     }
   }
 
-  for (const batch of batches) await processBatch(batch)
+  const controller = new AbortController()
+  const externalSignal = options.signal
+  const forwardAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', forwardAbort, { once: true })
+  }
+  let firstError: unknown = null
+  let nextBatch = 0
+  const workerCount = Math.min(concurrency, batches.length)
+  const runWorker = async (): Promise<void> => {
+    while (!controller.signal.aborted) {
+      const batch = batches[nextBatch]
+      nextBatch += 1
+      if (!batch) return
+      try {
+        await processBatch(batch, 1, controller.signal)
+      } catch (error) {
+        if (!firstError) {
+          firstError = externalSignal?.aborted ? new AiError('aborted') : error
+        }
+        controller.abort()
+        return
+      }
+    }
+  }
+
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+    if (externalSignal?.aborted) throw new AiError('aborted')
+    if (firstError) throw firstError
+  } finally {
+    externalSignal?.removeEventListener('abort', forwardAbort)
+  }
   root.dispatchEvent(new CustomEvent('ai:content-updated', { bubbles: true }))
   scheduleTocRefresh()
 }

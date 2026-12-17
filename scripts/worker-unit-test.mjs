@@ -1281,12 +1281,17 @@ function timeoutRace(promise, ms, label) {
     OPENAI_API_KEY: 'unit-key',
     OPENAI_BASE_URL: 'https://upstream.example',
     OPENAI_MODEL: 'deepseek-flash',
-    AI_ALLOWED_MODELS: ' deepseek-flash, qwen-flash ,qwen-flash,bad-model '
+    AI_ALLOWED_MODELS: ' deepseek-flash, qwen-flash ,qwen-flash,glm-5.3-flash,bad-model '
   }
   const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), baseEnv)
   const healthPayload = await health.json()
   assert.equal(healthPayload.model, 'deepseek-flash')
-  assert.deepEqual(healthPayload.models, ['deepseek-flash', 'qwen-flash', 'bad-model'])
+  assert.deepEqual(healthPayload.models, [
+    'deepseek-flash',
+    'qwen-flash',
+    'glm-5.3-flash',
+    'bad-model'
+  ])
 
   const defaultOnly = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), {
     ...baseEnv,

@@ -23,6 +23,7 @@ const modelChoices = aiConfig.models.length > 0 ? aiModelChoices(aiConfig) : []
   data-endpoint={aiConfig.endpoint}
   data-default-model={aiConfig.defaultModel}
   data-batch-chars={aiConfig.translateBatchChars}
+  data-translate-concurrency={aiConfig.translateConcurrency}
   data-max-tokens-tldr={aiConfig.maxTokens.tldr}
   data-max-tokens-author={aiConfig.maxTokens.author}
   data-max-tokens-share={aiConfig.maxTokens.share}
@@ -1182,6 +1183,8 @@ const modelChoices = aiConfig.models.length > 0 ? aiModelChoices(aiConfig) : []
             ),
             batchChars:
               Number(this.dataset.batchChars) || defaultAiConfig.translateBatchChars,
+            concurrency:
+              Number(this.dataset.translateConcurrency) || defaultAiConfig.translateConcurrency,
             model: getEffectiveModel(),
             signal: controller.signal,
             onMeta: (meta: AiMeta) => {

@@ -7,9 +7,17 @@ assert.ok(defaultAiConfig.author.name.length > 0)
 assert.ok(defaultAiConfig.author.persona.length > 0)
 assert.equal(defaultAiConfig.defaultModel, 'deepseek-flash')
 assert.equal(defaultAiConfig.translateBatchChars, 12000)
-assert.ok(Array.isArray(defaultAiConfig.models) && defaultAiConfig.models.length > 0)
+assert.equal(defaultAiConfig.translateConcurrency, 2)
+assert.deepEqual(
+  defaultAiConfig.models.map((model) => model.id),
+  ['deepseek-flash', 'qwen-flash', 'glm-5.3-flash']
+)
 assert.ok(defaultAiConfig.models.some((model) => model.id === 'deepseek-flash'))
 assert.ok(defaultAiConfig.models.some((model) => model.id === 'qwen-flash'))
+assert.ok(defaultAiConfig.models.some((model) => model.id === 'glm-5.3-flash'))
+assert.ok(!defaultAiConfig.models.some((model) => model.id === 'deepseek-flash-2'))
+assert.ok(!defaultAiConfig.models.some((model) => model.id === 'qwen3.8-flash-next'))
+assert.ok(!defaultAiConfig.models.some((model) => model.id === 'qwen3.8-flash-next-2'))
 assert.ok(!defaultAiConfig.models.some((model) => model.id === 'qwen-chat'))
 assert.ok(defaultAiConfig.models.every((model) => model.id && model.label))
 assert.deepEqual(defaultAiConfig.maxTokens, {
@@ -43,6 +51,7 @@ assert.equal(custom.defaultModel, 'deepseek-flash')
 assert.deepEqual(custom.models, defaultAiConfig.models)
 assert.notEqual(custom.models, defaultAiConfig.models)
 assert.equal(custom.translateBatchChars, 12000)
+assert.equal(custom.translateConcurrency, 2)
 assert.deepEqual(custom.maxTokens, defaultAiConfig.maxTokens)
 assert.deepEqual(custom.languages, defaultAiConfig.languages)
 console.log('PASS ai.config defaults and partial overrides')
@@ -90,28 +99,38 @@ console.log('PASS ai.config languages override and clone isolation')
 
 const modelModels = [
   { id: 'deepseek-flash', label: 'DeepSeek Flash' },
-  { id: 'qwen-flash', label: 'Qwen Flash' }
+  { id: 'qwen-flash', label: 'Qwen Flash' },
+  { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
 ]
 const modelConfig = defineAiConfig({
   defaultModel: 'deepseek-flash',
   models: modelModels,
-  translateBatchChars: 16000
+  translateBatchChars: 16000,
+  translateConcurrency: 3
 })
 assert.equal(modelConfig.defaultModel, 'deepseek-flash')
 assert.equal(modelConfig.translateBatchChars, 16000)
+assert.equal(modelConfig.translateConcurrency, 3)
 assert.deepEqual(modelConfig.models, modelModels)
 assert.notEqual(modelConfig.models, modelModels)
 assert.notEqual(modelConfig.models[0], modelModels[0])
-assert.deepEqual(aiModelChoices(modelConfig), [{ id: 'qwen-flash', label: 'Qwen Flash' }])
+assert.deepEqual(aiModelChoices(modelConfig), [
+  { id: 'qwen-flash', label: 'Qwen Flash' },
+  { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
+])
 const siteChoices = aiModelChoices(defaultAiConfig)
 assert.equal(siteChoices.length, defaultAiConfig.models.length - 1)
+assert.equal(siteChoices.length, 2)
 assert.ok(siteChoices.some((model) => model.id === 'qwen-flash'))
+assert.ok(siteChoices.some((model) => model.id === 'glm-5.3-flash'))
 assert.ok(!siteChoices.some((model) => model.id === 'deepseek-flash'))
 assert.deepEqual(aiModelChoices(defineAiConfig({ models: modelModels })), [
-  { id: 'qwen-flash', label: 'Qwen Flash' }
+  { id: 'qwen-flash', label: 'Qwen Flash' },
+  { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
 ])
 modelConfig.models[1].label = 'changed'
 assert.equal(modelModels[1].label, 'Qwen Flash')
 assert.equal(defineAiConfig().defaultModel, 'deepseek-flash')
+assert.equal(defineAiConfig().translateConcurrency, 2)
 assert.deepEqual(defineAiConfig().models, defaultAiConfig.models)
-console.log('PASS ai.config models, defaultModel, translateBatchChars overrides and aiModelChoices')
+console.log('PASS ai.config models, defaultModel, translateBatchChars, translateConcurrency overrides and aiModelChoices')
