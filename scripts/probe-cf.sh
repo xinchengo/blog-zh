@@ -36,6 +36,28 @@ except Exception as e:
     print(open(sys.argv[1]).read()[:1000])
 PY
 
+echo "=== accounts ==="
+get accounts "/accounts"
+echo "=== memberships ==="
+get memberships "/memberships"
+echo "=== permission groups (filtered) ==="
+code=$(curl -sS -m 30 -o "$tmp/perms.json" -w '%{http_code}' \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "$base/user/tokens/permission_groups" || echo "000")
+echo "HTTP $code"
+python3 - "$tmp/perms.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print('success=', d.get('success'), 'errors=', d.get('errors'))
+    for g in d.get('result') or []:
+        name = (g.get('name') or '')
+        if any(k in name.lower() for k in ('connectivity', 'vpc', 'workers', 'tunnel', 'account settings')):
+            print(json.dumps({k: g.get(k) for k in ('id', 'name', 'description', 'scopes')}))
+except Exception as e:
+    print('parse error', e)
+    print(open(sys.argv[1]).read()[:1000])
+PY
 get connectivity_services "/accounts/$CLOUDFLARE_ACCOUNT_ID/connectivity/directory/services?per_page=1000"
 get connectivity_services_http "/accounts/$CLOUDFLARE_ACCOUNT_ID/connectivity/directory/services?type=http&per_page=1000"
 get legacy_workers_vpc_services "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/vpc/services"
