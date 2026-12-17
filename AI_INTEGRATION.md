@@ -1,6 +1,6 @@
 # blog-zh AI 集成说明（`feat/astro-ai` 分支）
 
-本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），已推送到 Forgejo `feat/astro-ai` 并部署 staging（当前为 Mock）；尚未合并/部署线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（已推送 `main`）。完整上线步骤见 `docs/AI_GO_LIVE.md`。
+本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），已推送到 Forgejo `feat/astro-ai` 并部署 staging（已切为真实 VPC 上游配置，但上游鉴权返回 401，真实 SSE 验证仍阻塞）；尚未合并/部署线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（已推送 `main`）。完整上线步骤见 `docs/AI_GO_LIVE.md`。
 
 ## 改动概览
 
@@ -18,7 +18,7 @@
 - `src/pages/llms.txt.ts`、`src/pages/llms-full.txt.ts`：站点索引与全文（`AskBlog` 回退数据；origin 用 `context.site` / 请求 URL，不硬编码域名）。
 - `worker/index.ts`：Worker 代理（校验、限流、Mock、OpenAI SSE/JSON 转换、错误分类映射、连接/空闲超时、abort 传播、可选 `AI_UPSTREAM` VPC binding 转发）。
 - `wrangler.jsonc`：生产配置，`name: "blog-zh"`，`main`、`assets.binding: "ASSETS"`、`run_worker_first: ["/api/*"]`、`AI_RATE_LIMITER`（namespace_id `2001`，20 次/60 秒）、非敏感 vars（含 OpenRouter/CF Workers AI 示例注释）。
-- `wrangler.staging.jsonc`：staging 配置，`name: "blog-zh-ai-staging"`，rate limiter namespace_id `2002`；默认 `AI_MOCK: "1"` 用于无 Key 冒烟（接真实 LLM 前必须删除该 var）。
+- `wrangler.staging.jsonc`：staging 配置，`name: "blog-zh-ai-staging"`，rate limiter namespace_id `2002`；已删除 `AI_MOCK`，含 `vpc_services` binding `AI_UPSTREAM`（指向 `llm-api` Service `01a28148-db5f-7cc0-a305-d09c1290ea90`，`remote: true`）、`OPENAI_BASE_URL=http://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。
 - `.forgejo/workflows/deploy.yml`：原 push main 工作流 + `if: github.ref == 'refs/heads/main'` 保护 + 可选 secret 同步步骤（保持原明文 `CLOUDFLARE_ACCOUNT_ID` 与 `secrets.CLOUDFLARE_API_TOKEN`）。
 - `.forgejo/workflows/deploy-staging.yml`：push `feat/astro-ai` 或 `workflow_dispatch` 时只部署 `wrangler.staging.jsonc` → `blog-zh-ai-staging`。
 - `astro.config.ts`：仅新增开发期 `vite.server.proxy['/api'] -> http://127.0.0.1:8787`。
@@ -100,7 +100,7 @@ git push -u origin feat/astro-ai
 ```
 
 - `deploy.yml` 只在 push `main` 时自动触发，且有 `if: github.ref == 'refs/heads/main'` 保护；push `feat/astro-ai` 不触发生产部署，手动从非 main 分支触发 `Deploy blog` 也会被跳过。
-- `.forgejo/workflows/deploy-staging.yml` 在 push `feat/astro-ai` 时自动运行（也可手动 `workflow_dispatch`），用 `wrangler.staging.jsonc` 部署到 `blog-zh-ai-staging`（`AI_MOCK=1`，不需要任何 LLM key）。
+- `.forgejo/workflows/deploy-staging.yml` 在 push `feat/astro-ai` 时自动运行（也可手动 `workflow_dispatch`），用 `wrangler.staging.jsonc` 部署到 `blog-zh-ai-staging`（含真实 VPC 上游配置；`OPENAI_API_KEY` 由仓库 secret 同步）。
 - 如果仓库尚未在 Actions 中启用或不想自动触发：也可本地手动执行（使用有 Workers Scripts Edit 权限的 token，不要写进仓库）：
 
   ```bash
@@ -149,10 +149,10 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 参考来源（查证日期 2026-12-16）：OpenRouter Limits 文档 `https://openrouter.ai/docs/api-reference/limits`；Cloudflare Workers AI 定价 `https://developers.cloudflare.com/workers-ai/platform/pricing/` 与 OpenAI 兼容端点 `https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/`；Gemini OpenAI 兼容文档 `https://ai.google.dev/gemini-api/docs/openai`。额度与模型会变化，实际以部署时官网/控制台为准。
 
-## 当前未验证 / 待权限事项
+## 当前状态与阻塞事项
 
-- `feat/astro-ai` 已推送，`deploy-staging.yml` 部署成功，staging 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；当前 `wrangler.staging.jsonc` 仍为 `AI_MOCK: "1"`，health/chat/SSE 已按 Mock 验证通过（含 `/api/ai/health` 的 `vpc: false`）。仓库 secret `OPENAI_API_KEY` 已写入并同步到 staging Worker secret（不显示值）。
-- Workers VPC 绑定与真实上游尚被阻塞：当前 `CLOUDFLARE_API_TOKEN` 缺 `Connectivity Directory Read` / `Bind`（列出 VPC Services 返回 HTTP 403 `code: 10000`；`vpc_networks` 探针返回 `code: 10196`；`vpc_services` dummy 探针返回 `code: 10180` not found）。若仅绑定已有 `the-llm-api` VPC Service 需 `Connectivity Directory Bind`（含列出/读取）；若需创建/修改 VPC Service 或直绑 Tunnel（`vpc_networks`）需 `Connectivity Directory Admin`。
-- 还缺 `the-llm-api` 的 VPC Service ID（或 Tunnel ID）、VPC Service/Tunnel 期望的 host/scheme（决定 `OPENAI_BASE_URL`）、`OPENAI_MODEL` 及 JSON mode 兼容性；`.env` 只有 key、无 URL/model，Forgejo 与本机未找到该服务配置。补齐权限与信息后，删除 staging `AI_MOCK`、顶层加入 `vpc_services`（binding `AI_UPSTREAM`、`remote: true`），重新部署并验证 `mode: "live"`、`vpc: true` 与真实 SSE。
-- 本地无 key 真实验证（Round 4）用 OVHcloud 匿名端点完成 live/SSE/浏览器三项功能；真实带 key provider（staging）尚未实测。生产 `main` 未改动、未部署；需 staging 真实验证通过且用户明确确认后再合并上线。
+- `feat/astro-ai` 已推送，`deploy-staging.yml` 部署成功，staging 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；`wrangler.staging.jsonc` 已删除 `AI_MOCK`，配置 `AI_UPSTREAM` → `llm-api` VPC Service、`OPENAI_BASE_URL=http://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。`/api/ai/health` 返回 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`。仓库 secret `OPENAI_API_KEY`（`/data/.env` 第二个 key，未回显）已写入并同步到 staging Worker secret。
+- Workers VPC 权限已通过：`GET /accounts/<id>/connectivity/directory/services` HTTP 200，且带 `vpc_services` binding 的部署成功。发现两个 VPC Service：`the-llm-api`（`01a2814e-002d-7351-ad7b-1abd5e721302`，host `llm.ustc.edu.cn`:80/443，TLS verify_full）与 `llm-api`（`01a28148-db5f-7cc0-a305-d09c1290ea90`，host `127.0.0.1`:8790，HTTP/TLS disabled），共享 tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`。
+- 当前阻塞：`POST /api/ai/chat` 返回 502 `upstream_auth`，上游（经 `llm-api` 到 `http://api.llm.ustc.edu.cn/v1`）返回 HTTP 401 `invalid api key`；诊断确认 secret 长度/前缀与 `/data/.env` 第二个 key 一致。另一 Service `the-llm-api` 指向 `llm.ustc.edu.cn`，对 `https://api.llm.ustc.edu.cn/v1` 报 TLS hostname mismatch，对 `https://llm.ustc.edu.cn` 返回 405，对 `http://api.llm.ustc.edu.cn/v1` 返回 400 `Unknown Virtual Host`。需要用户确认：该 key 是否有效/是否用于 `llm-api` 服务，或是否需要使用其他 key、模型或修正 VPC Service 配置（不猜 service_id、未经确认不使用 `/data/.env` 第一个 key）。
+- 本地无 key 真实验证（Round 4）用 OVHcloud 匿名端点完成 live/SSE/浏览器三项功能；真实带 key provider（staging）尚未通过。真实 SSE 摘要/问作者验证与插件仓库 `astro-pure-ai` 示例同步待上游可用后完成。生产 `main` 未改动、未部署；需 staging 真实验证通过且用户明确确认后再合并上线。
 - Forgejo Actions 的 `workflow_dispatch` 分支选择与 `if: github.ref` 行为以该 Forgejo 实例版本为准；若手动触发受限，可直接 push `feat/astro-ai` 触发 staging 部署，或使用本地 wrangler 命令。
