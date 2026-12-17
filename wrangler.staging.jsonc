@@ -1,8 +1,8 @@
 {
   // Staging Worker: used only for non-main deployment tests; never touches production `blog-zh`.
-  // Routes upstream requests through the Workers VPC service that fronts the LLM API on the
-  // tunnel host (127.0.0.1:8790, HTTP). OPENAI_API_KEY is a Worker secret synced by
-  // deploy-staging.yml (never put keys in this file).
+  // Routes upstream requests through the Workers VPC Service `the-llm-api`
+  // (api.llm.ustc.edu.cn:443, HTTPS with full TLS verification). OPENAI_API_KEY
+  // is a Worker secret synced by deploy-staging.yml (never put keys in this file).
   "name": "blog-zh-ai-staging",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-16",
@@ -15,12 +15,12 @@
   "vpc_services": [
     {
       "binding": "AI_UPSTREAM",
-      "service_id": "01a28148-db5f-7cc0-a305-d09c1290ea90",
+      "service_id": "01a2814e-002d-7351-ad7b-1abd5e721302",
       "remote": true
     }
   ],
   "vars": {
-    "OPENAI_BASE_URL": "http://api.llm.ustc.edu.cn/v1",
+    "OPENAI_BASE_URL": "https://api.llm.ustc.edu.cn/v1",
     "OPENAI_MODEL": "deepseek-flash",
     "OPENAI_JSON_MODE": "response_format"
   },
