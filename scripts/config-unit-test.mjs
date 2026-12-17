@@ -21,7 +21,7 @@ assert.ok(!defaultAiConfig.models.some((model) => model.id === 'qwen3.8-flash-ne
 assert.ok(!defaultAiConfig.models.some((model) => model.id === 'qwen-chat'))
 assert.ok(defaultAiConfig.models.every((model) => model.id && model.label))
 assert.deepEqual(defaultAiConfig.maxTokens, {
-  tldr: 600,
+  tldr: 2048,
   author: 700,
   askBlog: 700,
   share: 4000,
@@ -64,7 +64,7 @@ console.log('PASS ai.config keeps defaults for undefined overrides')
 
 const raised = defineAiConfig({
   maxTokens: {
-    tldr: 1024,
+    tldr: 4096,
     askBlog: 900,
     share: 1100,
     translate: 3500,
@@ -75,7 +75,7 @@ const raised = defineAiConfig({
     readerFit: 620
   }
 })
-assert.equal(raised.maxTokens.tldr, 1024)
+assert.equal(raised.maxTokens.tldr, 4096)
 assert.equal(raised.maxTokens.author, defaultAiConfig.maxTokens.author)
 assert.equal(raised.maxTokens.askBlog, 900)
 assert.equal(raised.maxTokens.share, 1100)

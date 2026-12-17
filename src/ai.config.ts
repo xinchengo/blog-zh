@@ -76,7 +76,7 @@ export const defaultAiConfig: AiConfig = {
   translateBatchChars: 12000,
   translateConcurrency: 2,
   maxTokens: {
-    tldr: 600,
+    tldr: 2048,
     author: 700,
     askBlog: 700,
     share: 4000,
