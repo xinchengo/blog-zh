@@ -186,21 +186,22 @@ curl -sN -X POST http://blog-zh-ai-staging.x7o.workers.dev/api/ai/chat \
 - 上一轮（`blog-zh` HEAD `5223c17`，staging run 48，`Current Version ID: 00eeeb68-4ba3-427c-b25c-3c395b4a8ff9`）已验证 health live/vpc/model `deepseek-flash`/3 个 models，及跨标签页模型同步（证据 `evidence/vpc/cross-tab-sync-20261217/`）。
 - 临时 Cloudflare 探测工作流/脚本已清除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`；仓库 secret `OPENAI_API_KEY` 已配置，所有日志/文档/证据均未包含 key 值。
 
-本轮改动（待部署后在此补充 run/Version 与实测证据）：
+本轮改动（`blog-zh` HEAD `2c165ca`，插件仓库 `main` `97a86ce`，staging run 95，`Current Version ID: 8f0c39ea-f40f-473c-8cf3-ac3a87394bd5`）：
 
 - 彻底移除原地语言重写能力（UI/按钮/下拉、相关前端代码与配置、frontmatter 字段、测试/文档/缓存键/事件），其它 AI 功能与通用错误归一化保留。
 - 模型下拉新增可访问 tooltip「此设置全局生效」（`#pai-model-tip`/`#ask-model-tip`，亮暗主题一致）。
 - `ask()` 增加统一有限自动重试（默认 3 次尝试、指数退避、不重试 4xx/限流/取消、abort 可中止退避）；所有组件具备清晰错误态与手动重试入口，问作者/问博客重试不重复 user 消息且历史只在成功后写入。
 - Worker 审计修复：body 上限 512KB、超时默认 120s 并区分非流式总超时与 SSE 空闲超时、`error:null`/`errors` 解析、独立 `TextDecoder`、content-type 小写、VPC binding 复用同一超时/错误映射、限流 429 带 `Retry-After: 60`；Worker 对上游 POST 不自动重试，偶发 `upstream_unreachable` 502 由客户端统一重试覆盖。
 - `ExplainSelection` 支持 MathJax 公式（TeX 提取、规范化定界符、拖拽/双击兜底、公式 rect 定位、上下文含公式、缓存 version=3）。
-- 本地验证：单测 74 项全过、`pnpm build` 0 error / 0 warning。
+- 本地验证：单测 74 项全过（config 4 + worker 37 + client 23 + scripts 10）；`npx --yes pnpm@10 build` 通过，`astro check` 66 files 为 0 errors / 0 warnings / 0 hints，产出 40 页；Vite 构建日志仅有 2 条来自 `node_modules/.pnpm/zod@4.6.7/...` 依赖注释的 `[WARN]`（以及既有 markdown plugin 弃用提示），非项目代码告警。
 
-本轮部署与 staging 实测结果：待更新。
+本轮部署与 staging 实测结果：Forgejo Actions `deploy-staging.yml` run 95（job 101 / task 98，head `2c165ca`）success，部署日志 `Uploaded blog-zh-ai-staging`，`Current Version ID: 8f0c39ea-f40f-473c-8cf3-ac3a87394bd5`。`/api/ai/health` HTTP 200：`ok:true`、`mode:live`、`configured:true`、`model:deepseek-flash`、`models:["deepseek-flash","qwen-flash","glm-5.3-flash"]`、`rateLimit:true`、`vpc:true`（time `2026-12-17T07:31:00.305Z`）。API 边界检查：禁止 Origin -> 403 `forbidden_origin`、非法 JSON -> 400 `bad_request`、>512KB body -> 413 `payload_too_large`、GET `/api/ai/chat` -> 405 `method_not_allowed`。Playwright 对 staging 11/11 场景通过：无翻译 UI/属性；模型 tooltip `role="tooltip"` + `aria-describedby`、hover/focus 可见、亮/暗对比 19.4 / 18.81；TLDR 3 次自动重试（含 partial 流中断与 502，退避 710ms/1286ms，清空 partial 后成功）；问作者 `upstream_auth` 不自动重试、手动重试成功且不重复 user 消息、重试请求 history=0、后续追问 history=2；`bad_request`/`rate_limited` 不自动重试且手动重试成功；问博客退避等待中停止（1 次请求、状态「已停止。」、可手动重试成功、不重复 user 消息、sources=3）；MathJax 公式真实拖选解释请求含 `$R_{nl}(r)$` 与上下文 LaTeX，真实 Worker SSE 200 `text/event-stream` 正常返回，缓存键 `explain-selection:v3`，再次解释 0 新请求且结果一致，块级公式 mock 包含 `$$...$$`；CodeExplain 502 自动重试、Share/ReadNext/ReaderFit/跨标签页模型同步/问博客 `/llms.txt` 回退均通过。证据目录：工作区 `evidence/vpc/run95-20261217/`（`playwright-result.json`、`health.json`、`api-boundary/`、截图、脱敏部署摘要；完整 CI 日志不入库）。
 
 剩余事项：
 
 1. **生产上线未进行**：`main` 保持基线未动；正式上线前请按第 5 节做浏览器全功能验证，确认后再按第 6 节合并上线。
 2. **已知限制**：SSE 无总时长硬上限，仅连接/空闲超时（默认 120s，可调）；`quiz` 需文章 frontmatter `ai.quiz: true` 才渲染；`ReaderFit`/空推荐不缓存，`AskBlog` 对话不缓存；`ai:alt` 多模态真实上游未验证；staging 上游偶发瞬时失败由客户端有限重试覆盖。
+3. **非阻塞观测**：MathJax 公式拖选/双击时浏览器记录外部 CDN `mathjax@4/tex-svg-nofont.js` 内部 `addSpeech` 的 `Cannot read properties of undefined (reading 'length')`，以及站点既有的 `MathJax.startup.output.clearCache is not a function` 提示；拖选、解释与缓存均正常，不由本次前端代码触发。
 
 ## 9. 安全提醒
 
@@ -213,7 +214,7 @@ curl -sN -X POST http://blog-zh-ai-staging.x7o.workers.dev/api/ai/chat \
 ## 10. 本轮核对清单
 
 - 单测：config 4 + worker 37 + client 23 + scripts 10 = 74 项 PASS（`node --experimental-strip-types` / `node scripts/ai-scripts-unit-test.mjs`，无真实 key；覆盖配置默认值与模型选择、Worker 校验/限流/Origin/转发/SSE/超时/abort/body 上限/鉴权/VPC/maxTokens/模型白名单/截断/JSON mode/`error:null`/并发 SSE decoder、客户端 keepalive/错误/截断/abort/JSON fallback/缓存 TTL 与剪枝/模型跨标签页同步/围栏 JSON/统一自动重试与退避/不重试分类/abort 中断退避、写作脚本等）；`scripts/ai-scripts-unit-test.mjs` 起临时本地 mock 上游验证 `ai:meta --dry` / `ai:alt --dry` 并清理 `.ai-cache` 新文件。
-- 构建：`npx --yes pnpm@10 build` 通过（Astro check 0 errors / 0 warnings）。
+- 构建：`npx --yes pnpm@10 build` 通过（`astro check` 0 errors / 0 warnings / 0 hints，40 pages；Vite 仅依赖 zod 4.6.7 注释级 `[WARN]`）。
 - 组件 DATA 属性：`PostAiTools` 根含 `data-max-tokens-share`、`data-default-model`、`data-endpoint` 与模型下拉/tooltip；`ReadNext`/`ReaderFit` 读 `data-index`（`/llms.txt`）；`Quiz` 默认不渲染（`ai.quiz: true` 才渲染）；`CodeExplain`/`ExplainSelection` 由 bottom slot 挂载；首页含 `reader-fit`；问博客弹窗有 `select[data-model]` 与 `#ask-model-tip`。
-- staging 实测结果：待更新。
+- staging 实测结果：run 95（`2c165ca`）/Version `8f0c39ea-f40f-473c-8cf3-ac3a87394bd5`；health 200 `live`/`vpc:true`/`deepseek-flash`/3 models；API 边界 403/400/413/405；Playwright 11/11 场景通过（详见第 8 节与工作区 `evidence/vpc/run95-20261217/playwright-result.json`）。
 - 写作脚本：`--dry` 不改文件；无 key 时 `requireKey` 打印固定提示并 exit 1；缓存不写 key、错误不回显上游 body。`ai:alt` 只处理本地图片，运行前确认上游可信。仅用临时 mock 上游完成 `--dry` 单测，未用真实 key 写入真实文章，也未验证 `ai:alt` 多模态真实上游。
