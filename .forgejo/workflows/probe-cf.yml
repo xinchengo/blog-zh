@@ -8,6 +8,9 @@ jobs:
     runs-on: docker
     env:
       CLOUDFLARE_ACCOUNT_ID: 32bf9d1a93caa9d52f5b4a1b1e099a23
+      npm_config_registry: https://registry.npmmirror.com
+      WRANGLER_SEND_METRICS: "false"
+      CI: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Query Cloudflare API (no secret output)

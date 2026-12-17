@@ -131,3 +131,70 @@ except Exception as e:
     print('parse error', e)
     print(open(sys.argv[1]).read()[:1000])
 PY
+
+print_log() {
+  python3 - "$1" <<'PY'
+import os, sys
+text = open(sys.argv[1], errors='replace').read()
+token = os.environ.get('CLOUDFLARE_API_TOKEN') or ''
+if token:
+    text = text.replace(token, '[REDACTED]')
+print(text[-6000:])
+PY
+}
+
+run_vpc_deploy_probe() {
+  label="$1"
+  cfg="$2"
+  log="$tmp/$label.log"
+  echo "=== wrangler deploy probe ($label) ==="
+  npx --yes wrangler@4 deploy --config "$cfg" > "$log" 2>&1
+  rc=$?
+  echo "exit=$rc"
+  print_log "$log"
+}
+
+cat > .probe-vpc-service.jsonc <<'JSON'
+{
+  "name": "blog-zh-ai-vpc-probe",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "vars": { "AI_MOCK": "1" },
+  "vpc_services": [
+    {
+      "binding": "AI_UPSTREAM",
+      "service_id": "00000000-0000-4000-8000-000000000000",
+      "remote": true
+    }
+  ]
+}
+JSON
+
+cat > .probe-vpc-network.jsonc <<'JSON'
+{
+  "name": "blog-zh-ai-vpc-probe",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-16",
+  "vars": { "AI_MOCK": "1" },
+  "vpc_networks": [
+    {
+      "binding": "AI_UPSTREAM",
+      "tunnel_id": "00000000-0000-4000-8000-000000000000",
+      "remote": true
+    }
+  ]
+}
+JSON
+
+run_vpc_deploy_probe "vpc-service-binding" ".probe-vpc-service.jsonc"
+run_vpc_deploy_probe "vpc-network-binding" ".probe-vpc-network.jsonc"
+
+echo "=== cleanup probe worker ==="
+code=$(curl -sS -m 30 -o "$tmp/delete.json" -w '%{http_code}' -X DELETE \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blog-zh-ai-vpc-probe" || echo "000")
+echo "DELETE workers/scripts/blog-zh-ai-vpc-probe -> HTTP $code"
+head -c 500 "$tmp/delete.json" || true
+echo
+
+rm -f .probe-vpc-service.jsonc .probe-vpc-network.jsonc
