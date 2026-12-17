@@ -1,0 +1,56 @@
+name: Deploy AI staging (non-main)
+
+on:
+  push:
+    branches: [feat/astro-ai]
+  workflow_dispatch:
+
+# Always deploys wrangler.staging.jsonc -> Worker `blog-zh-ai-staging`.
+# Production `blog-zh` is only deployed by deploy.yml on main.
+jobs:
+  deploy-staging:
+    runs-on: docker
+    env:
+      npm_config_registry: https://registry.npmmirror.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Cache pnpm store and npm cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /root/.local/share/pnpm/store
+            /root/.npm
+          key: blog-node-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}
+          restore-keys: |
+            blog-node-
+
+      - name: Install pnpm
+        run: npm install -g pnpm@10
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build site
+        run: pnpm build
+
+      - name: Deploy staging Worker (blog-zh-ai-staging)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 32bf9d1a93caa9d52f5b4a1b1e099a23
+        run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
+
+      # Optional: sync OPENAI_API_KEY to the staging Worker from repository secrets.
+      - name: Sync staging OPENAI_API_KEY Worker secret (optional)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 32bf9d1a93caa9d52f5b4a1b1e099a23
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "OPENAI_API_KEY is not set in repository secrets; skipping staging Worker secret sync."
+            exit 0
+          fi
+          printf '%s' "$OPENAI_API_KEY" | npx --yes wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc

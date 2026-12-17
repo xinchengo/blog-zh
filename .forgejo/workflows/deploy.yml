@@ -7,6 +7,8 @@ on:
 
 jobs:
   deploy:
+    # Production only: refuse workflow_dispatch runs from non-main branches.
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: docker
     env:
       npm_config_registry: https://registry.npmmirror.com
@@ -39,3 +41,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 32bf9d1a93caa9d52f5b4a1b1e099a23
         run: npx --yes wrangler@4 deploy --config wrangler.jsonc
+
+      # Optional: sync the Worker secret from the repository secret OPENAI_API_KEY.
+      # If the repository secret is not configured, this step exits successfully without changes.
+      # Run it after deploy so the Worker already exists on the first deployment.
+      - name: Sync OPENAI_API_KEY Worker secret (optional)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 32bf9d1a93caa9d52f5b4a1b1e099a23
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "OPENAI_API_KEY is not set in repository secrets; skipping Worker secret sync."
+            exit 0
+          fi
+          printf '%s' "$OPENAI_API_KEY" | npx --yes wrangler@4 secret put OPENAI_API_KEY --config wrangler.jsonc

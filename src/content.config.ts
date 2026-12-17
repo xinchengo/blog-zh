@@ -38,7 +38,18 @@ const blog = defineCollection({
       pin: z.boolean().optional(),
       randomCover: z.boolean().default(true),
       // Special fields
-      comment: z.boolean().default(true)
+      comment: z.boolean().default(true),
+      // AI extras per post. All default on; turn one off per post when it does not fit.
+      ai: z
+        .object({
+          tldr: z.boolean().default(true),
+          askAuthor: z.boolean().default(true),
+          quiz: z.boolean().default(false),
+          readNext: z.boolean().default(true)
+        })
+        .default({ tldr: true, askAuthor: true, quiz: false, readNext: true }),
+      // Filled by `npm run ai:meta` when missing; you can also write them by hand.
+      takeaways: z.array(z.string()).optional()
     })
 })
 

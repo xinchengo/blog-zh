@@ -15,7 +15,9 @@
     "lint": "eslint --fix 'src/**/*.{js,ts,jsx,tsx,astro}'",
     "yijiansilian": "pnpm lint && pnpm sync && pnpm check && pnpm format",
     "clean": "rm -rf .astro .vercel dist",
-    "cache:avatars": "tsx preset/scripts/cacheAvatars.ts"
+    "cache:avatars": "tsx preset/scripts/cacheAvatars.ts",
+    "ai:meta": "node scripts/ai-meta.mjs",
+    "ai:alt": "node scripts/ai-alt.mjs"
   },
   "dependencies": {
     "@astrojs/check": "0.9.9",

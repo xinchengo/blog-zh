@@ -1,0 +1,273 @@
+---
+import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+
+interface Props {
+  current: string
+  config?: AiConfigOverrides
+}
+
+const { current } = Astro.props
+const aiConfig = defineAiConfig(Astro.props.config)
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const indexUrl = `${base}/llms.txt`
+---
+
+<read-next
+  class='pai-aside pai-readnext'
+  data-current={current}
+  data-index={indexUrl}
+  data-endpoint={aiConfig.endpoint}
+  data-max-tokens={aiConfig.maxTokens.readNext}
+  data-ai-ui
+>
+  <h3 class='pai-aside-title'>接下来阅读</h3>
+  <p class='pai-aside-note'>从全站文章中挑出三篇与本文相关的文章，并为每篇说明推荐理由。</p>
+  <button type='button' class='pai-action-btn' data-rn-go>为我推荐三篇</button>
+  <ul class='pai-list' data-rn-list hidden></ul>
+  <p class='pai-aside-status' data-rn-status role='status' aria-live='polite'></p>
+</read-next>
+
+<style is:global>
+  .pai-aside {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: calc(var(--radius, 0.5rem) + 2px);
+    background: hsl(var(--background) / 1);
+  }
+  .pai-aside [hidden] {
+    display: none !important;
+  }
+  .pai-aside-title {
+    margin: 0 0 0.4rem;
+    color: hsl(var(--foreground) / 1);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .pai-aside-note {
+    margin: 0 0 0.75rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+  .pai-action-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 2rem;
+    padding: 0 0.85rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 0.6);
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      color 0.18s ease,
+      border-color 0.18s ease,
+      background-color 0.18s ease;
+  }
+  .pai-action-btn:hover {
+    color: hsl(var(--foreground) / 1);
+    border-color: hsl(var(--primary) / 0.55);
+    background: hsl(var(--muted) / 0.7);
+  }
+  .pai-action-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .pai-action-btn:focus-visible,
+  .pai-quiz-opt:focus-visible,
+  .pai-quiz-go:focus-visible,
+  .pai-fit-send:focus-visible,
+  .pai-code-btn:focus-visible,
+  .pai-explain-btn:focus-visible {
+    outline: 2px solid hsl(var(--primary) / 1);
+    outline-offset: 2px;
+  }
+  .pai-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0.9rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pai-list-item {
+    margin: 0;
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+  .pai-list-link {
+    color: hsl(var(--primary) / 1);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .pai-list-why {
+    display: block;
+    margin-top: 0.2rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+  }
+  .pai-aside-status {
+    margin: 0.6rem 0 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+  .pai-aside-status:empty {
+    display: none;
+  }
+  .pai-aside-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-aside-status.is-error {
+    color: hsl(0 80% 72%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pai-action-btn {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
+  import type { AiMeta, RetryInfo } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
+
+  const PROMPT =
+    '下面是一个博客的文章索引，以及读者刚读完的文章正文。请挑选三篇最适合接着读的文章（不要选当前这篇）。返回 JSON {"picks":[{"title":string,"url":string,"why":string}]}，url 必须原样来自索引，why 用一句中文说明推荐理由并呼应刚读完的文章。'
+
+  function pathOf(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null
+    const value = raw.trim()
+    if (!value) return null
+    try {
+      const url = new URL(value, location.origin)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+      return url.pathname + url.search + url.hash
+    } catch {
+      return null
+    }
+  }
+
+  const normalize = (path: string) => path.replace(/\/+$/, '') || '/'
+
+  class ReadNext extends HTMLElement {
+    connectedCallback() {
+      if (this.dataset.ready === '1') return
+      this.dataset.ready = '1'
+      const btn = this.querySelector<HTMLButtonElement>('[data-rn-go]')!
+      const list = this.querySelector<HTMLElement>('[data-rn-list]')!
+      const status = this.querySelector<HTMLElement>('[data-rn-status]')!
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return
+        btn.disabled = true
+        btn.textContent = '正在推荐…'
+        status.classList.remove('is-error')
+        status.textContent = '正在读取文章目录…'
+        list.replaceChildren()
+        list.hidden = true
+        try {
+          const indexResponse = await fetch(this.dataset.index || '/llms.txt')
+          if (!indexResponse.ok) throw { code: 'network' }
+          const index = (await indexResponse.text()).slice(0, 20000)
+          const text = getArticleText(getArticleRoot(), 6000)
+          if (!text) throw { code: 'empty_response' }
+          const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.readNext
+          const current = this.dataset.current || location.pathname
+          const currentPath = normalize(pathOf(current) || current)
+          const key = cacheKey(
+            'readnext',
+            2,
+            { maxTokens, current: currentPath },
+            `${index}\n\u0000\n${text}`
+          )
+          status.textContent = '正在挑选文章…'
+          const picks = await cached(
+            key,
+            async () => {
+              const res = await ask(
+                PROMPT,
+                { index, finished_post: text },
+                {
+                  endpoint: this.dataset.endpoint || undefined,
+                  json: true,
+                  maxTokens,
+                  onMeta: (meta: AiMeta) => {
+                    void meta
+                  },
+                  onRetry: (info: RetryInfo) => {
+                    status.classList.remove('is-error')
+                    status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
+                  }
+                }
+              )
+              if (!Array.isArray(res?.picks)) throw new AiError('bad_json')
+              const seen = new Set<string>()
+              return (res.picks as any[])
+                .map((pick: any) => ({
+                  title: typeof pick?.title === 'string' ? pick.title.trim() : '',
+                  url: pathOf(pick?.url),
+                  why: typeof pick?.why === 'string' ? pick.why.trim() : ''
+                }))
+                .filter((pick: { title: string; url: string | null; why: string }) => {
+                  if (!pick.url || !pick.title) return false
+                  const normalized = normalize(pick.url)
+                  if (normalized === currentPath || seen.has(normalized)) return false
+                  seen.add(normalized)
+                  return true
+                })
+                .slice(0, 3)
+            },
+            { shouldCache: (value) => value.length > 0 }
+          )
+
+          list.replaceChildren(
+            ...picks.map((pick: { title: string; url: string | null; why: string }) => {
+              const item = document.createElement('li')
+              item.className = 'pai-list-item'
+              const link = document.createElement('a')
+              link.className = 'pai-list-link'
+              link.href = pick.url || '/'
+              link.textContent = pick.title
+              item.appendChild(link)
+              if (pick.why) {
+                const why = document.createElement('span')
+                why.className = 'pai-list-why'
+                why.textContent = pick.why
+                item.appendChild(why)
+              }
+              return item
+            })
+          )
+          list.hidden = picks.length === 0
+          if (picks.length) {
+            status.textContent = ''
+            btn.hidden = true
+          } else {
+            status.textContent = '暂时没有更多可推荐的文章。'
+            btn.disabled = false
+            btn.textContent = '重试'
+          }
+        } catch (error) {
+          status.textContent = errorText(error)
+          status.classList.add('is-error')
+          btn.disabled = false
+          btn.textContent = '重试'
+        }
+      })
+    }
+  }
+
+  if (!customElements.get('read-next')) {
+    customElements.define('read-next', ReadNext)
+  }
+</script>

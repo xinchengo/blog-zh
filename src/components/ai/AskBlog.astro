@@ -1,0 +1,1122 @@
+---
+import { aiModelChoices, defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+
+interface Props {
+  config?: AiConfigOverrides
+}
+
+const aiConfig = defineAiConfig(Astro.props.config)
+const modelChoices = aiModelChoices(aiConfig)
+---
+
+<ask-blog class='ask-root' data-name={aiConfig.siteName} data-endpoint={aiConfig.endpoint} data-max-tokens={aiConfig.maxTokens.askBlog} data-ai-ui>
+  <button
+    class='ask-fab'
+    type='button'
+    aria-label='问博客 AI'
+    aria-haspopup='dialog'
+    aria-controls='ask-dialog'
+    aria-keyshortcuts='Control+/ Meta+/'
+    title='问博客（Ctrl+/）'
+  >
+    <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
+      <path d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'></path>
+      <path d='M19 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z'></path>
+    </svg>
+    <span class='ask-fab-text'>问博客</span>
+  </button>
+
+  <dialog
+    class='ask-dialog'
+    id='ask-dialog'
+    aria-labelledby='ask-dialog-title'
+    aria-describedby='ask-dialog-hint'
+  >
+    <div class='ask-card'>
+      <header class='ask-head'>
+        <div class='ask-heading'>
+          <div class='ask-kicker'>
+            <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
+              <path d='M12 3l1.6 4.7L18.5 9.3l-4.9 1.6L12 15.6l-1.6-4.7L5.5 9.3l4.9-1.6z'></path>
+            </svg>
+            <span>站内 AI 问答</span>
+          </div>
+          <h2 class='ask-title' id='ask-dialog-title'>问问「{aiConfig.siteName}」</h2>
+        </div>
+        <div class='ask-head-actions'>
+          <span class='ask-badge' data-badge hidden title='当前由本地 Mock 接口返回，未调用外部模型'>Mock 演示</span>
+          <button class='ask-close' type='button' data-close aria-label='关闭'>×</button>
+        </div>
+      </header>
+
+      <div class='ask-body' data-body>
+        <p class='ask-hint' id='ask-dialog-hint'>只根据本站文章回答，并给出参考来源。</p>
+        {modelChoices.length > 0 && (
+          <div class='ask-model-wrap'>
+            <label class='ask-model'>
+              <span>模型</span>
+              <select data-model aria-label='选择 AI 模型' aria-describedby='ask-model-tip'>
+                <option value=''>
+                  {aiConfig.defaultModel ? `站点默认（${aiConfig.defaultModel}）` : '站点默认'}
+                </option>
+                {modelChoices.map((model) => (
+                  <option value={model.id}>{model.label}</option>
+                ))}
+              </select>
+            </label>
+            <span class='ask-tip' id='ask-model-tip' role='tooltip'>此设置全局生效</span>
+          </div>
+        )}
+        <form class='ask-form' data-form>
+          <input
+            class='ask-input'
+            data-input
+            type='text'
+            name='q'
+            autocomplete='off'
+            maxlength='400'
+            placeholder='例如：外部存储协议讲了什么？'
+            aria-label='向博客提问'
+            required
+          />
+          <button class='ask-submit' type='submit' data-submit>提问</button>
+        </form>
+        <p class='ask-status' data-status role='status' aria-live='polite' aria-atomic='true'></p>
+        <div class='ask-actions'>
+          <button type='button' class='ask-reset' data-stop hidden disabled>停止生成</button>
+          <button type='button' class='ask-reset' data-retry hidden disabled>重试</button>
+        </div>
+
+        <div class='ask-thread' data-thread hidden>
+          <div class='ask-msgs' data-msgs role='log' aria-live='polite' aria-relevant='additions text' aria-busy='false'></div>
+          <div class='ask-sources' data-sources hidden></div>
+          <div class='ask-foot'>
+            <span>回答仅依据本站文章，由 AI 生成，请以原文为准。</span>
+            <button type='button' class='ask-reset' data-reset>重新开始</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</ask-blog>
+
+<style is:global>
+  .ask-root {
+    display: contents;
+  }
+  .ask-root [hidden] {
+    display: none !important;
+  }
+  .ask-fab {
+    position: fixed;
+    right: calc(5.5rem + env(safe-area-inset-right, 0px));
+    bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 2.75rem;
+    padding: 0 0.9rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 0.92);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1;
+    box-shadow: 0 12px 30px -16px hsl(var(--foreground) / 0.45);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      transform 0.18s ease,
+      color 0.18s ease;
+  }
+  .ask-fab svg {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: none;
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+  }
+  .ask-fab:hover {
+    border-color: hsl(var(--primary) / 0.6);
+    color: hsl(var(--primary) / 1);
+    transform: translateY(-1px);
+  }
+  .ask-fab:focus-visible,
+  .ask-close:focus-visible,
+  .ask-submit:focus-visible,
+  .ask-reset:focus-visible,
+  .ask-input:focus-visible,
+  .ask-model select:focus-visible,
+  .ask-src-link:focus-visible {
+    outline: 2px solid hsl(var(--primary) / 1);
+    outline-offset: 2px;
+  }
+  .ask-dialog {
+    width: min(
+      680px,
+      calc(100vw - 1.5rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+    );
+    max-width: none;
+    max-height: calc(
+      100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+    margin: auto;
+    padding: 0;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 1rem;
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    box-shadow: 0 30px 80px -30px hsl(var(--foreground) / 0.5);
+    overflow: hidden;
+  }
+  .ask-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .ask-dialog::backdrop {
+    background: hsl(var(--foreground) / 0.32);
+    backdrop-filter: blur(3px);
+  }
+  @keyframes ask-dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .ask-dialog[open] .ask-card {
+    animation: ask-dialog-in 0.18s ease-out;
+  }
+  .ask-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(
+      100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+  .ask-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.1rem 0.85rem;
+    border-bottom: 1px solid hsl(var(--border) / 1);
+    background:
+      radial-gradient(120% 120% at 0% 0%, hsl(var(--primary) / 0.12), transparent 55%),
+      hsl(var(--muted) / 0.35);
+  }
+  .ask-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+  .ask-kicker svg {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+  .ask-title {
+    margin: 0.28rem 0 0;
+    color: hsl(var(--foreground) / 1);
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+  }
+  .ask-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+  }
+  .ask-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 1.5rem;
+    padding: 0 0.55rem;
+    border: 1px solid hsl(var(--primary) / 0.3);
+    border-radius: 999px;
+    background: hsl(var(--primary) / 0.1);
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .ask-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ask-close:hover {
+    background: hsl(var(--muted) / 1);
+    color: hsl(var(--foreground) / 1);
+  }
+  .ask-body {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.95rem 1.1rem 1rem;
+  }
+  .ask-hint {
+    margin: 0 0 0.65rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+  .ask-model-wrap {
+    position: relative;
+    display: inline-flex;
+    margin: 0 0 0.65rem;
+  }
+  .ask-model {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+  .ask-tip {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    z-index: 50;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 0.45rem;
+    background: hsl(var(--foreground) / 1);
+    color: hsl(var(--background) / 1);
+    font-size: 0.7rem;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-0.2rem);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease,
+      visibility 0.16s;
+  }
+  .ask-model-wrap:hover .ask-tip,
+  .ask-model-wrap:focus-within .ask-tip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+  .ask-model select {
+    max-width: 13rem;
+    height: 2rem;
+    padding: 0 0.45rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.76rem;
+  }
+  .ask-form {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .ask-input {
+    flex: 1;
+    min-width: 0;
+    height: 2.6rem;
+    padding: 0 0.8rem;
+    border: 1px solid hsl(var(--input) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.9rem;
+  }
+  .ask-input::placeholder {
+    color: hsl(var(--muted-foreground) / 0.8);
+  }
+  .ask-input:disabled {
+    opacity: 0.65;
+  }
+  .ask-submit {
+    height: 2.6rem;
+    padding: 0 1rem;
+    border: 1px solid hsl(var(--foreground) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--foreground) / 1);
+    color: hsl(var(--background) / 1);
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity 0.18s ease;
+  }
+  .ask-submit:hover {
+    opacity: 0.85;
+  }
+  .ask-submit:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .ask-status {
+    margin: 0.65rem 0 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+  .ask-status:empty {
+    display: none;
+  }
+  .ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-top: 0.4rem;
+  }
+  .ask-thread {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid hsl(var(--border) / 1);
+  }
+  .ask-msgs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .ask-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    max-width: 94%;
+  }
+  .ask-msg-user {
+    align-self: flex-end;
+    align-items: flex-end;
+  }
+  .ask-who {
+    padding: 0 0.2rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+  .ask-bubble {
+    margin: 0;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 0.8rem;
+    background: hsl(var(--muted) / 0.6);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.9rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ask-msg-user .ask-bubble {
+    border-top-right-radius: 0.25rem;
+  }
+  .ask-msg-assistant .ask-bubble {
+    border-color: hsl(var(--primary) / 0.22);
+    border-top-left-radius: 0.25rem;
+    background: hsl(var(--primary) / 0.07);
+  }
+  .ask-sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.85rem;
+  }
+  .ask-src-label {
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.72rem;
+  }
+  .ask-src-link {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.72rem;
+    line-height: 1.4;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      color 0.18s ease,
+      border-color 0.18s ease;
+  }
+  .ask-src-link:hover {
+    border-color: hsl(var(--primary) / 0.5);
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+  }
+  .ask-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.85rem;
+    color: hsl(var(--muted-foreground) / 0.9);
+    font-size: 0.7rem;
+    line-height: 1.5;
+  }
+  .ask-reset {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .ask-reset:hover {
+    color: hsl(var(--foreground) / 1);
+  }
+  .ask-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .ask-status.is-error {
+    color: hsl(0 80% 72%);
+  }
+  @media (max-width: 640px) {
+    .ask-fab {
+      right: calc(4rem + env(safe-area-inset-right, 0px));
+      bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
+      width: 2.75rem;
+      padding: 0;
+    }
+    .ask-fab-text {
+      display: none;
+    }
+    .ask-dialog {
+      width: calc(
+        100vw - 1rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+      );
+      max-height: calc(
+        100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
+      border-radius: 0.85rem;
+    }
+    .ask-card {
+      max-height: calc(
+        100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+      );
+    }
+    .ask-head,
+    .ask-body {
+      padding-left: 0.85rem;
+      padding-right: 0.85rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ask-dialog[open] .ask-card {
+      animation: none;
+    }
+    .ask-fab,
+    .ask-close,
+    .ask-submit,
+    .ask-src-link,
+    .ask-tip {
+      transition: none;
+    }
+    .ask-fab:hover {
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import { ask, bindModelSelect, errorText } from '../../scripts/ai'
+  import type { AiMeta, HistoryItem, RetryInfo } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
+
+  const EN_STOP = new Set(
+    'a an and are as at be by can could do does for from how i if in into is it its me my of on or our should site that the their there these this to use using we what when where which who why will with you your blog post posts'.split(
+      ' '
+    )
+  )
+
+  const ZH_STOP =
+    /(请问|帮我|告诉我|介绍一下|介绍|讲讲|说说|解释一下|解释|概括|总结|什么是|是什么|有哪些|有什么|怎么|怎样|如何|为什么|为何|是否|能否|可以|关于|这篇|那篇|文章|博客|本站|里面|其中|作者|写了|讲了|说了|提到|一下|哪些|哪个|哪里|什么|吗|呢|吧|啊|的|了|和|与|及|在|有|是|我|你|他|它|们|这|那|个|中|里|对|把|被|就|都|也|还|又|很|更|最|请)/g
+
+  const MAX_CONTEXT = 15000
+  const PER_PAGE = 5000
+  const TOP_PAGES = 3
+
+  type Page = { title: string; url: string; text: string }
+
+  type PagefindResult = {
+    id: string
+    data: () => Promise<{ url?: string; content?: string; meta?: { title?: string } }>
+  }
+
+  type PagefindModule = {
+    init?: () => Promise<void>
+    search: (query: string) => Promise<{ results: PagefindResult[] }>
+  }
+
+  function keywords(question: string): string[] {
+    const lower = question.toLowerCase()
+    const out: string[] = []
+    const seen = new Set<string>()
+    const add = (raw: string) => {
+      const term = raw.trim()
+      if (!term || seen.has(term) || out.length >= 10) return
+      seen.add(term)
+      out.push(term)
+    }
+
+    for (const word of lower.match(/[a-z0-9][a-z0-9+#._-]*/g) || []) {
+      if (word.length > 1 && !EN_STOP.has(word)) add(word)
+    }
+
+    const zhSource = lower.replace(/[a-z0-9][a-z0-9+#._-]*/g, ' ').replace(ZH_STOP, ' ')
+    const segments = zhSource.match(/[\u3400-\u9fff]{2,}/g) || []
+    for (const segment of segments) add(segment)
+    for (const segment of segments) {
+      for (let i = 0; i < segment.length - 1; i += 1) add(segment.slice(i, i + 2))
+    }
+    return out
+  }
+
+  function safePath(raw: string): string | null {
+    if (!raw) return null
+    try {
+      const url = new URL(raw, location.origin)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+      const path = url.pathname.replace(/\/+$/, '') || '/'
+      return path.startsWith('/') ? path : null
+    } catch {
+      return null
+    }
+  }
+
+  function countHits(haystack: string, needle: string): number {
+    if (!needle) return 0
+    let count = 0
+    let index = 0
+    while (count < 20) {
+      const found = haystack.indexOf(needle, index)
+      if (found === -1) break
+      count += 1
+      index = found + needle.length
+    }
+    return count
+  }
+
+  class AskBlog extends HTMLElement {
+    private dialog!: HTMLDialogElement
+    private fab!: HTMLButtonElement
+    private closeBtn!: HTMLButtonElement
+    private input!: HTMLInputElement
+    private form!: HTMLFormElement
+    private submit!: HTMLButtonElement
+    private status!: HTMLElement
+    private body!: HTMLElement
+    private thread!: HTMLElement
+    private msgs!: HTMLElement
+    private sources!: HTMLElement
+    private resetBtn!: HTMLButtonElement
+    private stopBtn!: HTMLButtonElement
+    private retryBtn!: HTMLButtonElement
+    private badge!: HTMLElement
+    private history: HistoryItem[] = []
+    private busy = false
+    private controller: AbortController | null = null
+    private seq = 0
+    private base = '/'
+    private pagefind: PagefindModule | null = null
+    private pagefindLoaded = false
+    private llmsFull: Promise<string> | null = null
+    private failure: { question: string; wrap: HTMLElement | null } | null = null
+    private activeRun: { question: string; wrap: HTMLElement | null } | null = null
+    private lastFocus: HTMLElement | null = null
+
+    connectedCallback() {
+      if (this.dataset.ready === '1') return
+      this.dataset.ready = '1'
+
+      this.dialog = this.querySelector<HTMLDialogElement>('dialog')!
+      this.fab = this.querySelector<HTMLButtonElement>('.ask-fab')!
+      this.closeBtn = this.querySelector<HTMLButtonElement>('[data-close]')!
+      this.input = this.querySelector<HTMLInputElement>('[data-input]')!
+      this.form = this.querySelector<HTMLFormElement>('[data-form]')!
+      this.submit = this.querySelector<HTMLButtonElement>('[data-submit]')!
+      this.status = this.querySelector<HTMLElement>('[data-status]')!
+      this.body = this.querySelector<HTMLElement>('[data-body]')!
+      this.thread = this.querySelector<HTMLElement>('[data-thread]')!
+      this.msgs = this.querySelector<HTMLElement>('[data-msgs]')!
+      this.sources = this.querySelector<HTMLElement>('[data-sources]')!
+      this.resetBtn = this.querySelector<HTMLButtonElement>('[data-reset]')!
+      this.stopBtn = this.querySelector<HTMLButtonElement>('[data-stop]')!
+      this.retryBtn = this.querySelector<HTMLButtonElement>('[data-retry]')!
+      this.badge = this.querySelector<HTMLElement>('[data-badge]')!
+      const modelSelect = this.querySelector<HTMLSelectElement>('[data-model]')
+      if (modelSelect) bindModelSelect(modelSelect)
+      this.base = (document.documentElement.dataset.base || '/').replace(/\/?$/, '/')
+      if (!this.base.startsWith('/')) this.base = '/' + this.base
+
+      this.querySelector<HTMLButtonElement>('.ask-fab')!.addEventListener('click', () => this.open())
+      this.closeBtn.addEventListener('click', () => this.dialog.close())
+      this.resetBtn.addEventListener('click', () => this.reset())
+      this.stopBtn.addEventListener('click', () => this.stop())
+      this.retryBtn.addEventListener('click', () => this.retry())
+      this.form.addEventListener('submit', (event) => {
+        event.preventDefault()
+        void this.run()
+      })
+      this.dialog.addEventListener('click', (event) => {
+        if (event.target === this.dialog) this.dialog.close()
+      })
+      this.dialog.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') return
+        const focusable = [
+          ...this.dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ].filter(
+          (element) =>
+            !element.hasAttribute('hidden') &&
+            !element.closest('[hidden]') &&
+            element.getAttribute('aria-hidden') !== 'true'
+        )
+        if (!focusable.length) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        const active = document.activeElement
+        if (event.shiftKey) {
+          if (active === first || !focusable.includes(active as HTMLElement)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !focusable.includes(active as HTMLElement)) {
+          event.preventDefault()
+          first.focus()
+        }
+      })
+      this.dialog.addEventListener('close', () => {
+        if (this.busy) this.stop()
+        else this.cancelActive()
+        const target =
+          this.lastFocus && this.lastFocus.isConnected ? this.lastFocus : this.fab
+        this.lastFocus = null
+        requestAnimationFrame(() => target.focus())
+      })
+      document.addEventListener('keydown', (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key === '/') {
+          event.preventDefault()
+          this.open()
+        }
+      })
+      this.updateActions()
+    }
+
+    private open() {
+      if (!this.dialog.open) {
+        const active = document.activeElement
+        this.lastFocus =
+          active instanceof HTMLElement && active !== document.body ? active : null
+        this.dialog.showModal()
+      }
+      requestAnimationFrame(() => this.input.focus())
+    }
+
+    private setStatus(message: string, isError = false) {
+      this.status.textContent = message
+      this.status.classList.toggle('is-error', isError)
+    }
+
+    private maxTokens(value: string | undefined, fallback: number): number {
+      const parsed = Number(value)
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+    }
+
+    private setMeta(meta: AiMeta) {
+      this.badge.hidden = !meta.mock
+      if (meta.mock) this.badge.textContent = 'Mock 演示'
+    }
+
+    private updateActions() {
+      const canStop = this.busy
+      const canRetry = !this.busy && Boolean(this.failure)
+      this.stopBtn.hidden = !canStop
+      this.stopBtn.disabled = !canStop
+      this.retryBtn.hidden = !canRetry
+      this.retryBtn.disabled = !canRetry
+    }
+
+    private setFailure(failure: { question: string; wrap: HTMLElement | null } | null) {
+      this.failure = failure
+      this.updateActions()
+    }
+
+    private setBusy(busy: boolean) {
+      this.busy = busy
+      this.msgs.setAttribute('aria-busy', String(busy))
+      this.updateActions()
+    }
+
+    private cancelActive(stopped = false) {
+      const wasBusy = this.busy
+      this.seq += 1
+      this.controller?.abort()
+      this.controller = null
+      this.busy = false
+      this.activeRun = null
+      this.msgs.setAttribute('aria-busy', 'false')
+      this.msgs
+        .querySelectorAll<HTMLElement>('.is-streaming')
+        .forEach((el) => el.classList.remove('is-streaming'))
+      this.input.disabled = false
+      this.submit.disabled = false
+      this.submit.textContent = '提问'
+      if (wasBusy && stopped) this.setStatus('已停止。')
+      this.updateActions()
+    }
+
+    private stop() {
+      if (!this.busy) return
+      const failure = this.activeRun
+        ? { question: this.activeRun.question, wrap: this.activeRun.wrap }
+        : null
+      this.cancelActive(true)
+      if (failure) this.setFailure(failure)
+      if (this.dialog.open) requestAnimationFrame(() => this.retryBtn.focus())
+    }
+
+    private retry() {
+      if (this.busy) return
+      const failure = this.failure
+      if (!failure) return
+      this.setFailure(null)
+      void this.run(failure.question, { wrap: failure.wrap })
+    }
+
+    private reset() {
+      this.cancelActive()
+      this.setFailure(null)
+      this.history = []
+      this.msgs.replaceChildren()
+      this.sources.replaceChildren()
+      this.sources.hidden = true
+      this.thread.hidden = true
+      this.badge.hidden = true
+      this.input.value = ''
+      this.input.placeholder = '例如：外部存储协议讲了什么？'
+      this.setStatus('')
+      this.input.focus()
+    }
+
+    private scrollToBottom() {
+      this.body.scrollTop = this.body.scrollHeight
+    }
+
+    private appendMessage(role: 'user' | 'assistant', text: string): HTMLElement {
+      const wrap = document.createElement('div')
+      wrap.className = `ask-msg ask-msg-${role}`
+      const who = document.createElement('span')
+      who.className = 'ask-who'
+      who.textContent = role === 'user' ? '你' : `${this.dataset.name || '博客'} AI`
+      const bubble = document.createElement('p')
+      bubble.className = 'ask-bubble'
+      bubble.textContent = text
+      wrap.append(who, bubble)
+      this.msgs.appendChild(wrap)
+      return bubble
+    }
+
+    private scrollToBottomSoon() {
+      requestAnimationFrame(() => this.scrollToBottom())
+    }
+
+    private renderSources(pages: Page[]) {
+      this.sources.replaceChildren()
+      const valid = pages
+        .map((page) => {
+          const url = safePath(page.url)
+          return url ? { ...page, url } : null
+        })
+        .filter((page): page is Page => Boolean(page))
+      if (!valid.length) {
+        this.sources.hidden = true
+        return
+      }
+      const label = document.createElement('span')
+      label.className = 'ask-src-label'
+      label.textContent = '参考文章'
+      this.sources.appendChild(label)
+      for (const page of valid) {
+        const link = document.createElement('a')
+        link.className = 'ask-src-link'
+        link.href = page.url
+        link.textContent = page.title
+        link.title = page.title
+        this.sources.appendChild(link)
+      }
+      this.sources.hidden = false
+    }
+
+    private async loadPagefind(): Promise<PagefindModule | null> {
+      if (this.pagefindLoaded) return this.pagefind
+      this.pagefindLoaded = true
+      try {
+        const url = `${this.base}pagefind/pagefind.js`
+        const mod = (await import(/* @vite-ignore */ url)) as PagefindModule
+        await mod.init?.()
+        this.pagefind = mod
+      } catch {
+        this.pagefind = null
+      }
+      return this.pagefind
+    }
+
+    private loadLlmsFull(): Promise<string> {
+      if (!this.llmsFull) {
+        this.llmsFull = fetch(`${this.base}llms-full.txt`)
+          .then((response) => (response.ok ? response.text() : ''))
+          .catch(() => '')
+      }
+      return this.llmsFull
+    }
+
+    private async retrieveFromLlms(kws: string[]): Promise<Page[]> {
+      if (!kws.length) return []
+      const raw = await this.loadLlmsFull()
+      if (!raw) return []
+
+      const parts = raw.split(/<!--\s*POST:([^>]+?)\s*-->/)
+      const posts: Page[] = []
+      for (let i = 1; i + 1 < parts.length; i += 2) {
+        const id = parts[i].trim()
+        const chunk = parts[i + 1]
+        const title = (chunk.match(/^#\s+(.+)$/m) || [])[1]?.trim() || id
+        const urlMatch = chunk.match(/^URL:\s*(\S+)/m)
+        const url = safePath(urlMatch?.[1] || `/blog/${id}`) || `/blog/${id}`
+        const text = chunk
+          .replace(/^#\s+.*$/m, '')
+          .replace(/^URL:.*$/m, '')
+          .replace(/^Date:.*$/m, '')
+          .trim()
+        posts.push({ title, url, text })
+      }
+
+      const scored = posts
+        .map((post) => {
+          const lowerTitle = post.title.toLowerCase()
+          const lowerBody = post.text.toLowerCase()
+          let score = 0
+          for (const kw of kws) {
+            const weight = kw.length >= 3 ? 3 : 1
+            score += countHits(lowerTitle, kw) * 30 * weight
+            score += countHits(lowerBody, kw) * weight
+          }
+          return { post, score }
+        })
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, TOP_PAGES)
+
+      return scored.map((item) => ({
+        title: item.post.title,
+        url: item.post.url,
+        text: item.post.text.slice(0, PER_PAGE)
+      }))
+    }
+
+    private async retrieve(kws: string[]): Promise<Page[]> {
+      if (!kws.length) return []
+      const pf = await this.loadPagefind()
+      if (pf) {
+        try {
+          const scores = new Map<string, { result: PagefindResult; score: number }>()
+          for (const kw of kws) {
+            const weight = kw.length >= 3 ? 2 : 1
+            const response = await pf.search(kw)
+            ;(response.results || []).slice(0, 8).forEach((result, index) => {
+              const current = scores.get(result.id) || { result, score: 0 }
+              current.score += weight * (8 - index)
+              scores.set(result.id, current)
+            })
+          }
+
+          const top = [...scores.values()]
+            .sort((a, b) => b.score - a.score)
+            .slice(0, TOP_PAGES)
+          const pages: Page[] = []
+          for (const item of top) {
+            try {
+              const data = await item.result.data()
+              const url = safePath(data.url || '')
+              if (!url) continue
+              const title = (data.meta?.title || url).toString().trim()
+              const content = (data.content || '').replace(/\s+/g, ' ').trim()
+              if (!content) continue
+              pages.push({ title, url, text: content.slice(0, PER_PAGE) })
+            } catch {}
+          }
+          if (pages.length) return pages
+        } catch {}
+      }
+      return this.retrieveFromLlms(kws)
+    }
+
+    private async run(questionOverride?: string, retry?: { wrap: HTMLElement | null }) {
+      const isRetry = retry !== undefined
+      const question = (questionOverride ?? this.input.value).trim()
+      if (!question || this.busy) return
+
+      this.cancelActive()
+      this.setFailure(null)
+      if (isRetry) {
+        retry?.wrap?.remove()
+        this.input.value = question
+      }
+      this.controller = new AbortController()
+      const signal = this.controller.signal
+      this.setBusy(true)
+      this.seq += 1
+      const runId = this.seq
+
+      this.setStatus('正在检索本站文章…')
+      this.status.classList.remove('is-error')
+      this.thread.hidden = false
+      this.sources.hidden = true
+      this.sources.replaceChildren()
+      this.input.disabled = true
+      this.submit.disabled = true
+      this.submit.textContent = '思考中…'
+      if (this.dialog.open) requestAnimationFrame(() => this.stopBtn.focus())
+
+      if (!isRetry) this.appendMessage('user', question)
+      const bubble = this.appendMessage('assistant', '')
+      const wrap = bubble.closest('.ask-msg') as HTMLElement | null
+      bubble.classList.add('is-streaming')
+      this.activeRun = { question, wrap }
+      this.scrollToBottomSoon()
+
+      try {
+        let kws = keywords(question)
+        if (!kws.length && this.history.length) {
+          const lastUser = [...this.history].reverse().find((item) => item.role === 'user')
+          if (lastUser) kws = keywords(lastUser.content)
+        }
+        const pages = await this.retrieve(kws)
+        if (runId !== this.seq) return
+
+        this.renderSources(pages)
+        let budget = MAX_CONTEXT
+        const chunks: string[] = []
+        for (const page of pages) {
+          const chunk = `## ${page.title}\n链接: ${page.url}\n${page.text}`
+          const slice = chunk.slice(0, budget)
+          if (!slice) break
+          chunks.push(slice)
+          budget -= slice.length
+          if (budget <= 100) break
+        }
+        const context = chunks.join('\n\n')
+        this.setStatus(pages.length ? `正在根据 ${pages.length} 篇文章生成回答…` : '正在生成回答…')
+        this.scrollToBottomSoon()
+
+        const system =
+          `你是博客「${this.dataset.name}」的站内问答助手。只能依据下面提供的本站文章片段回答；` +
+          '如果片段没有覆盖问题，请直接说明未找到，并指出最接近的文章。' +
+          '使用与用户问题相同的语言，先直接回答，再简要说明依据；控制在 150 字以内，纯文本，不要 Markdown 标题或列表，不要编造链接。'
+
+        let firstDelta = true
+        const result = await ask(question, context, {
+          endpoint: this.dataset.endpoint || undefined,
+          system,
+          history: this.history.slice(-6),
+          maxTokens: this.maxTokens(this.dataset.maxTokens, defaultAiConfig.maxTokens.askBlog),
+          signal,
+          stream: (delta: string) => {
+            if (runId !== this.seq) return
+            if (firstDelta) {
+              firstDelta = false
+              this.setStatus('')
+            }
+            bubble.textContent += delta
+            this.scrollToBottomSoon()
+          },
+          onMeta: (meta: AiMeta) => {
+            if (runId !== this.seq) return
+            this.setMeta(meta)
+          },
+          onRetry: (info: RetryInfo) => {
+            if (runId !== this.seq) return
+            bubble.textContent = ''
+            firstDelta = true
+            this.status.classList.remove('is-error')
+            this.setStatus(`请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`)
+          }
+        })
+        if (runId !== this.seq) return
+        if (typeof result === 'string' && result) bubble.textContent = result
+        this.history.push(
+          { role: 'user', content: question },
+          { role: 'assistant', content: bubble.textContent }
+        )
+        if (this.history.length > 8) this.history = this.history.slice(-8)
+        this.setStatus('')
+        this.input.value = ''
+        this.input.placeholder = '继续追问…'
+        this.scrollToBottomSoon()
+      } catch (error) {
+        if (runId !== this.seq) return
+        const hasPartial = Boolean(bubble.textContent)
+        if (!hasPartial) wrap?.remove()
+        this.setStatus(errorText(error), true)
+        this.setFailure({ question, wrap: hasPartial ? wrap : null })
+      } finally {
+        if (runId === this.seq) {
+          bubble.classList.remove('is-streaming')
+          this.setBusy(false)
+          this.controller = null
+          this.activeRun = null
+          this.input.disabled = false
+          this.submit.disabled = false
+          this.submit.textContent = '提问'
+          if (this.dialog.open) {
+            if (this.failure) this.retryBtn.focus()
+            else this.input.focus()
+          }
+        }
+      }
+    }
+  }
+
+  if (!customElements.get('ask-blog')) {
+    customElements.define('ask-blog', AskBlog)
+  }
+</script>

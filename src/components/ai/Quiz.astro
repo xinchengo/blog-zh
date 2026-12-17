@@ -1,0 +1,310 @@
+---
+import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+
+interface Props {
+  config?: AiConfigOverrides
+}
+
+const aiConfig = defineAiConfig(Astro.props.config)
+---
+
+<post-quiz
+  class='pai-aside pai-quiz'
+  data-endpoint={aiConfig.endpoint}
+  data-max-tokens={aiConfig.maxTokens.quiz}
+  data-ai-ui
+>
+  <h3 class='pai-aside-title'>测一测</h3>
+  <p class='pai-aside-note'>根据本文出三道选择题，检验是否读懂；答完会显示答案和解释。</p>
+  <button type='button' class='pai-quiz-go' data-quiz-go>开始测验</button>
+  <ol class='pai-quiz-list' data-quiz-list hidden></ol>
+  <p class='pai-aside-status' data-quiz-status role='status' aria-live='polite'></p>
+</post-quiz>
+
+<style is:global>
+  .pai-quiz {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: calc(var(--radius, 0.5rem) + 2px);
+    background: hsl(var(--background) / 1);
+  }
+  .pai-quiz [hidden] {
+    display: none !important;
+  }
+  .pai-quiz .pai-aside-title {
+    margin: 0 0 0.4rem;
+    color: hsl(var(--foreground) / 1);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .pai-quiz .pai-aside-note {
+    margin: 0 0 0.75rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+  .pai-quiz-go {
+    display: inline-flex;
+    align-items: center;
+    height: 2rem;
+    padding: 0 0.85rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 0.6);
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      color 0.18s ease,
+      border-color 0.18s ease,
+      background-color 0.18s ease;
+  }
+  .pai-quiz-go:hover {
+    color: hsl(var(--foreground) / 1);
+    border-color: hsl(var(--primary) / 0.55);
+    background: hsl(var(--muted) / 0.7);
+  }
+  .pai-quiz-go:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .pai-quiz-go:focus-visible,
+  .pai-quiz-opt:focus-visible {
+    outline: 2px solid hsl(var(--primary) / 1);
+    outline-offset: 2px;
+  }
+  .pai-quiz-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    margin: 0.9rem 0 0;
+    padding-left: 1.25rem;
+    list-style: decimal;
+  }
+  .pai-quiz-item {
+    margin: 0;
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+  .pai-quiz-q {
+    display: block;
+    font-weight: 600;
+  }
+  .pai-quiz-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pai-quiz-opt {
+    display: block;
+    width: 100%;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      color 0.18s ease,
+      background-color 0.18s ease;
+  }
+  .pai-quiz-opt:hover:not(:disabled) {
+    border-color: hsl(var(--primary) / 0.55);
+    background: hsl(var(--muted) / 0.5);
+  }
+  .pai-quiz-opt:disabled {
+    cursor: default;
+    opacity: 0.85;
+  }
+  .pai-quiz-opt[data-state='right'] {
+    border-color: hsl(142 71% 38%);
+    color: hsl(142 71% 30%);
+    background: hsl(142 71% 45% / 0.08);
+    opacity: 1;
+  }
+  .pai-quiz-opt[data-state='wrong'] {
+    border-color: hsl(0 72% 48%);
+    color: hsl(0 72% 42%);
+    background: hsl(0 72% 51% / 0.08);
+    opacity: 1;
+  }
+  .dark .pai-quiz-opt[data-state='right'] {
+    border-color: hsl(142 60% 55%);
+    color: hsl(142 60% 72%);
+  }
+  .dark .pai-quiz-opt[data-state='wrong'] {
+    border-color: hsl(0 80% 68%);
+    color: hsl(0 80% 78%);
+  }
+  .pai-quiz-why {
+    margin: 0.5rem 0 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+  .pai-quiz .pai-aside-status {
+    margin: 0.6rem 0 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+  .pai-quiz .pai-aside-status:empty {
+    display: none;
+  }
+  .pai-quiz .pai-aside-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-quiz .pai-aside-status.is-error {
+    color: hsl(0 80% 72%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pai-quiz-go,
+    .pai-quiz-opt {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
+
+  const PROMPT =
+    '请根据这篇文章写三道中文单选题，检查读者是否理解了文章内容。返回 JSON {"questions":[{"q":string,"options":[string,string,string,string],"answer":number,"why":string}]}。answer 是正确选项的 0 起始下标，why 用一句中文并引用文章说明答案。只依据文章内容，不要出文章之外的问题。'
+
+  type Question = { q: string; options: string[]; answer: number; why: string }
+
+  function normalizeQuestions(value: unknown): Question[] {
+    if (!Array.isArray(value)) return []
+    const out: Question[] = []
+    for (const item of value) {
+      if (!item || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      const q = typeof record.q === 'string' ? record.q.trim() : ''
+      const options = Array.isArray(record.options)
+        ? record.options
+            .filter((option): option is string => typeof option === 'string')
+            .map((option) => option.trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        : []
+      const answer = Number(record.answer)
+      const why = typeof record.why === 'string' ? record.why.trim() : ''
+      if (!q || options.length < 2) continue
+      if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) continue
+      out.push({ q, options, answer, why })
+    }
+    return out.slice(0, 3)
+  }
+
+  class PostQuiz extends HTMLElement {
+    connectedCallback() {
+      if (this.dataset.ready === '1') return
+      this.dataset.ready = '1'
+      const button = this.querySelector<HTMLButtonElement>('[data-quiz-go]')!
+      const list = this.querySelector<HTMLElement>('[data-quiz-list]')!
+      const status = this.querySelector<HTMLElement>('[data-quiz-status]')!
+
+      button.addEventListener('click', async () => {
+        if (button.disabled) return
+        button.disabled = true
+        button.textContent = '出题中…'
+        status.classList.remove('is-error')
+        status.textContent = '正在出题…'
+        list.replaceChildren()
+        list.hidden = true
+        const text = getArticleText(getArticleRoot(), 30000)
+        if (!text) {
+          status.textContent = '没有找到文章正文。'
+          status.classList.add('is-error')
+          button.disabled = false
+          button.textContent = '重试'
+          return
+        }
+        const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.quiz
+        const key = cacheKey('quiz', 2, { maxTokens }, text)
+        try {
+          const questions = await cached(key, async () => {
+            const res = await ask(PROMPT, text, {
+              endpoint: this.dataset.endpoint || undefined,
+              json: true,
+              maxTokens,
+              onRetry: (info: RetryInfo) => {
+                status.classList.remove('is-error')
+                status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
+              }
+            })
+            const normalized = normalizeQuestions(res?.questions)
+            if (!normalized.length) throw new AiError('bad_json')
+            return normalized
+          })
+          list.replaceChildren(
+            ...questions.map((question) => {
+              const item = document.createElement('li')
+              item.className = 'pai-quiz-item'
+              const title = document.createElement('span')
+              title.className = 'pai-quiz-q'
+              title.textContent = question.q
+              item.appendChild(title)
+              const options = document.createElement('ul')
+              options.className = 'pai-quiz-opts'
+              const buttons: HTMLButtonElement[] = []
+              question.options.forEach((option, index) => {
+                const li = document.createElement('li')
+                const optButton = document.createElement('button')
+                optButton.type = 'button'
+                optButton.className = 'pai-quiz-opt'
+                optButton.textContent = option
+                optButton.addEventListener('click', () => {
+                  const clicked = index
+                  buttons.forEach((candidate, candidateIndex) => {
+                    candidate.disabled = true
+                    if (candidateIndex === question.answer) candidate.dataset.state = 'right'
+                    else if (candidateIndex === clicked) candidate.dataset.state = 'wrong'
+                  })
+                  why.hidden = false
+                })
+                buttons.push(optButton)
+                li.appendChild(optButton)
+                options.appendChild(li)
+              })
+              const why = document.createElement('p')
+              why.className = 'pai-quiz-why'
+              why.hidden = true
+              why.textContent = question.why
+              item.append(options, why)
+              return item
+            })
+          )
+          list.hidden = false
+          status.textContent = ''
+          button.hidden = true
+        } catch (error) {
+          status.textContent = errorText(error)
+          status.classList.add('is-error')
+          button.disabled = false
+          button.textContent = '重试'
+        }
+      })
+    }
+  }
+
+  if (!customElements.get('post-quiz')) {
+    customElements.define('post-quiz', PostQuiz)
+  }
+</script>

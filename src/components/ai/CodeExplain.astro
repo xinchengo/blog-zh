@@ -1,0 +1,252 @@
+---
+import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+
+interface Props {
+  config?: AiConfigOverrides
+}
+
+const aiConfig = defineAiConfig(Astro.props.config)
+---
+
+<code-explain
+  class='pai-code-explain'
+  data-endpoint={aiConfig.endpoint}
+  data-max-tokens={aiConfig.maxTokens.explainCode}
+  data-ai-ui
+  hidden
+></code-explain>
+
+<style is:global>
+  .pai-code-explain {
+    display: none;
+  }
+  .pai-code-wrap {
+    margin: 1.25rem 0;
+  }
+  .pai-code-wrap [hidden] {
+    display: none !important;
+  }
+  .pai-code-wrap .astro-code,
+  .pai-code-wrap pre {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  .pai-code-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    margin-top: 0.4rem;
+  }
+  .pai-code-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding: 0 0.7rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 0.6);
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      color 0.18s ease,
+      border-color 0.18s ease,
+      background-color 0.18s ease;
+  }
+  .pai-code-btn:hover {
+    color: hsl(var(--foreground) / 1);
+    border-color: hsl(var(--primary) / 0.55);
+    background: hsl(var(--muted) / 0.7);
+  }
+  .pai-code-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .pai-code-status {
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+  .pai-code-status:empty {
+    display: none;
+  }
+  .pai-code-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-code-status.is-error {
+    color: hsl(0 80% 72%);
+  }
+  .pai-code-out {
+    margin-top: 0.5rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--muted) / 0.45);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.86rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .pai-code-out:empty {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pai-code-btn {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import {
+    AiError,
+    ask,
+    cacheKey,
+    cached,
+    errorText,
+    getArticleRoot
+  } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
+
+  class CodeExplain extends HTMLElement {
+    private controllers = new Set<AbortController>()
+
+    connectedCallback() {
+      if (this.dataset.ready === '1') return
+      this.dataset.ready = '1'
+      this.setup()
+    }
+
+    private setup() {
+      for (const controller of this.controllers) controller.abort()
+      this.controllers.clear()
+      const root = getArticleRoot()
+      if (!root) return
+      const blocks: HTMLElement[] = []
+      for (const el of root.querySelectorAll<HTMLElement>('.astro-code, pre')) {
+        if (el.closest('.pai-code-wrap')) continue
+        if (el.tagName.toLowerCase() === 'pre' && el.closest('.astro-code')) continue
+        blocks.push(el)
+      }
+      for (const block of blocks) this.enhance(block)
+    }
+
+    private enhance(block: HTMLElement) {
+      const pre = block.matches('pre') ? block : block.querySelector<HTMLElement>('pre') || block
+      const codeHost = pre.querySelector<HTMLElement>('code') || pre
+      const lang = (
+        block.dataset.language ||
+        pre.className.match(/language-([\w+-]+)/)?.[1] ||
+        codeHost.className.match(/language-([\w+-]+)/)?.[1] ||
+        ''
+      ).trim()
+
+      const wrap = document.createElement('div')
+      wrap.className = 'pai-code-wrap'
+      wrap.setAttribute('data-ai-ui', '')
+      const tools = document.createElement('div')
+      tools.className = 'pai-code-tools'
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'pai-code-btn'
+      button.textContent = '解释代码'
+      button.setAttribute('aria-expanded', 'false')
+      const status = document.createElement('span')
+      status.className = 'pai-code-status'
+      status.setAttribute('role', 'status')
+      status.setAttribute('aria-live', 'polite')
+      const out = document.createElement('div')
+      out.className = 'pai-code-out'
+      out.hidden = true
+      out.setAttribute('aria-live', 'polite')
+      out.setAttribute('aria-atomic', 'true')
+      tools.append(button, status)
+
+      block.replaceWith(wrap)
+      wrap.append(block, tools, out)
+
+      let busy = false
+      let failed = false
+      button.addEventListener('click', async () => {
+        if (busy) return
+        if (!failed && !out.hidden) {
+          out.hidden = true
+          out.textContent = ''
+          button.textContent = '解释代码'
+          button.setAttribute('aria-expanded', 'false')
+          return
+        }
+        failed = false
+        status.classList.remove('is-error')
+        status.textContent = ''
+        const code = (codeHost.innerText || codeHost.textContent || '').trim()
+        if (!code) {
+          status.textContent = '没有可解释的代码。'
+          status.classList.add('is-error')
+          return
+        }
+        busy = true
+        button.disabled = true
+        button.textContent = '解释中…'
+        out.hidden = false
+        out.textContent = ''
+        out.setAttribute('aria-busy', 'true')
+        const controller = new AbortController()
+        this.controllers.add(controller)
+        const maxTokens =
+          Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.explainCode
+        const source = code.slice(0, 30000)
+        const key = cacheKey('explain-code', 2, { maxTokens, lang }, source)
+        const prompt = `请向这篇博文的读者解释下面这段 ${lang || ''} 代码：它做什么、关键步骤是什么、使用时需要注意什么。用不超过 120 字的中文纯文本说明，不要复述整段代码。`
+        try {
+          const result = await cached(key, async () => {
+            const text = await ask(prompt, source, {
+              endpoint: this.dataset.endpoint || undefined,
+              maxTokens,
+              signal: controller.signal,
+              stream: (delta: string) => {
+                if (controller.signal.aborted) return
+                out.textContent += delta
+              },
+              onRetry: (info: RetryInfo) => {
+                if (controller.signal.aborted) return
+                out.textContent = ''
+                status.classList.remove('is-error')
+                status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
+              }
+            })
+            if (typeof text !== 'string' || !text.trim()) throw new AiError('empty_response')
+            return text
+          })
+          if (controller.signal.aborted) return
+          out.textContent = result
+          status.textContent = ''
+          status.classList.remove('is-error')
+          button.textContent = '收起'
+          button.setAttribute('aria-expanded', 'true')
+        } catch (error) {
+          if (controller.signal.aborted) return
+          failed = true
+          button.textContent = '重试'
+          out.hidden = true
+          status.textContent = errorText(error)
+          status.classList.add('is-error')
+        } finally {
+          this.controllers.delete(controller)
+          busy = false
+          button.disabled = false
+          out.setAttribute('aria-busy', 'false')
+        }
+      })
+    }
+  }
+
+  if (!customElements.get('code-explain')) {
+    customElements.define('code-explain', CodeExplain)
+  }
+</script>

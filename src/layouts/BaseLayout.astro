@@ -1,6 +1,7 @@
 ---
 import { Header, ThemeProvider } from 'astro-pure/components/basic'
 import Footer from '@/components/basic/Footer.astro'
+import AskBlog from '@/components/ai/AskBlog.astro'
 import type { SiteMeta } from 'astro-pure/types'
 import BaseHead from '@/components/BaseHead.astro'
 import config from '@/site-config'
@@ -48,6 +49,8 @@ const {
       </div>
       <Footer />
     </div>
+
+    <AskBlog />
 
     {/* Set highlight color */}
     <style define:vars={{ highlightColor }}>
