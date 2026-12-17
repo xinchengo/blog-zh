@@ -655,6 +655,26 @@ function timeoutRace(promise, ms, label) {
   await withFetch(
     async (url, init) =>
       makeSseResponse(async (send) => {
+        send(sseBlock({ choices: [{ delta: { content: '{"blocks":["partial' } }] }))
+        send(sseBlock({ choices: [{ delta: {}, finish_reason: 'length' }] }))
+        send(sseBlock('[DONE]'))
+      }, init.signal),
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(response)
+      assert.equal(events.at(-1).type, 'error')
+      assert.equal(events.at(-1).code, 'upstream_truncated')
+      assert.ok(!events.some((event) => event.type === 'done'))
+      assert.equal(JSON.stringify(events).includes('partial'), true)
+      console.log('PASS SSE finish_reason length -> upstream_truncated error event (no done)')
+    }
+  )
+}
+
+{
+  await withFetch(
+    async (url, init) =>
+      makeSseResponse(async (send) => {
         for (let i = 0; i < 4; i += 1) {
           if (i === 0) send(': OPENROUTER PROCESSING\n\n')
           send(sseBlock({ choices: [{ delta: { content: `${i}` } }] }))

@@ -756,6 +756,172 @@ async function expectAiError(fn, code) {
 }
 
 {
+  const blocks = Array.from({ length: 121 }, (_, index) => ({
+    innerHTML: `<p>b${index}</p>`,
+    textContent: `b${index}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const sizes = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const list = body.input.blocks
+      sizes.push(list.length)
+      const parsed = { blocks: list }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr')
+    }
+  )
+  assert.deepEqual(sizes, [60, 60, 1])
+  console.log('PASS rewriteBlocks caps each batch at 60 blocks to keep model output bounded')
+}
+
+{
+  const svg = '<svg aria-hidden="true" width="22" height="22"><path d="m12.593 23.258l-.011.002"/></svg>'
+  const blocks = [
+    {
+      innerHTML: `<p class="aside-title">${svg}提示</p>`,
+      textContent: '提示',
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    },
+    {
+      innerHTML: '<p>第二段</p>',
+      textContent: '第二段',
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }
+  ]
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  let sentBlocks = null
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      sentBlocks = body.input.blocks
+      const parsed = {
+        blocks: [
+          '<p class="aside-title"><span data-pai-keep="0"></span>Notice</p>',
+          '<p>Second paragraph</p>'
+        ]
+      }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr')
+    }
+  )
+  assert.equal(sentBlocks[0].includes('<svg'), false)
+  assert.ok(sentBlocks[0].includes('<span data-pai-keep="0"></span>'))
+  assert.equal(blocks[0].innerHTML, `<p class="aside-title">${svg}Notice</p>`)
+  assert.equal(blocks[1].innerHTML, '<p>Second paragraph</p>')
+  console.log('PASS rewriteBlocks masks opaque svg/media markup in payloads and restores it after translation')
+
+  const fallbackBlocks = [
+    {
+      innerHTML: `<p class="aside-title">${svg}提示</p>`,
+      textContent: '提示',
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }
+  ]
+  const fallbackRoot = {
+    innerHTML: fallbackBlocks[0].innerHTML,
+    dataset: {},
+    querySelectorAll: () => fallbackBlocks,
+    dispatchEvent: () => true
+  }
+  await withFetch(
+    async () => {
+      const parsed = { blocks: ['<p class="aside-title">Notice</p>'] }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(fallbackRoot, 'tr')
+    }
+  )
+  assert.equal(fallbackBlocks[0].innerHTML, `<p class="aside-title">${svg}提示</p>`)
+  console.log('PASS rewriteBlocks keeps the original block when the model drops a placeholder')
+}
+
+{
+  const blocks = [0, 1, 2, 3].map((index) => ({
+    innerHTML: `<p>block ${index}</p>`,
+    textContent: `block ${index}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const sizes = []
+  let calls = 0
+  const progress = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const list = body.input.blocks
+      sizes.push(list.length)
+      calls += 1
+      if (calls === 1) {
+        const parsed = { blocks: ['<p>truncated</p>'] }
+        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      const parsed = { blocks: list.map((html) => html.replace('block', '译文')) }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr', (done) => progress.push(done))
+    }
+  )
+  assert.deepEqual(sizes, [4, 2, 2])
+  assert.deepEqual(progress, [2, 4])
+  assert.ok(blocks.every((block) => block.innerHTML.includes('译文')))
+  console.log('PASS rewriteBlocks splits a failed batch in half and retries on truncation/bad_json')
+}
+
+{
+  assert.equal(errorText(new AiError('upstream_truncated')), 'AI 返回内容过长被截断，请重试。')
+  console.log('PASS errorText maps upstream_truncated to a user-facing message')
+}
+
+{
   const blocks = [0, 1].map((index) => ({
     innerHTML: `<p>block ${index}</p>`,
     textContent: `block ${index}`,
@@ -772,7 +938,10 @@ async function expectAiError(fn, code) {
   await withFetch(
     async () =>
       new Response(
-        JSON.stringify({ text: '{"blocks":["<p>only one</p>"]}', json: { blocks: ['<p>only one</p>'] } }),
+        JSON.stringify({
+          text: '{"blocks":["<p>one</p>","<p>two</p>","<p>three</p>"]}',
+          json: { blocks: ['<p>one</p>', '<p>two</p>', '<p>three</p>'] }
+        }),
         {
           status: 200,
           headers: { 'Content-Type': 'application/json' }

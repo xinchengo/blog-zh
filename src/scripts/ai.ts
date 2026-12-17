@@ -70,6 +70,7 @@ const MESSAGES: Record<string, string> = {
   forbidden_origin: '当前来源不允许访问 AI 服务。',
   bad_json: 'AI 返回的内容格式不正确，请重试。',
   empty_response: 'AI 没有返回内容，请重试。',
+  upstream_truncated: 'AI 返回内容过长被截断，请重试。',
   stream_interrupted: '连接中断，回答可能不完整，请重试。',
   stream_error: 'AI 流式输出中断，请重试。'
 }
@@ -611,6 +612,49 @@ const REWRITE_SUFFIX =
 const blockSnapshots = new WeakMap<HTMLElement, Array<{ element: HTMLElement; html: string }>>()
 const MIN_BATCH_CHARS = 500
 const MAX_BATCH_CHARS = 20000
+const MAX_BLOCKS_PER_BATCH = 60
+const REWRITE_CACHE_VERSION = 3
+const RETRYABLE_REWRITE_CODES = new Set([
+  'bad_json',
+  'empty_response',
+  'upstream_truncated',
+  'upstream_timeout',
+  'stream_interrupted',
+  'payload_too_large'
+])
+const OPAQUE_PAIRED_RE = /<(svg|math|video|audio|canvas)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
+const OPAQUE_SINGLE_RE = /<(?:svg|math|img|video|audio|canvas)\b[^>]*\/?>/gi
+
+function maskOpaqueHtml(html: string): { html: string; slots: string[] } {
+  const slots: string[] = []
+  const keep = (match: string) => {
+    const index = slots.length
+    slots.push(match)
+    return `<span data-pai-keep="${index}"></span>`
+  }
+  let masked = html.replace(OPAQUE_PAIRED_RE, keep)
+  masked = masked.replace(OPAQUE_SINGLE_RE, keep)
+  return { html: masked, slots }
+}
+
+function unmaskOpaqueHtml(html: string, slots: string[]): string | null {
+  let restored = html
+  for (let index = 0; index < slots.length; index += 1) {
+    const pattern = new RegExp(
+      `<span\\b[^>]*\\bdata-pai-keep\\s*=\\s*["']?${index}["']?[^>]*>(?:\\s*</span>)?`,
+      'i'
+    )
+    if (!pattern.test(restored)) return null
+    restored = restored.replace(pattern, () => slots[index])
+  }
+  return restored
+}
+
+function isRetryableRewriteError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const code = String((error as { code?: unknown }).code || '')
+  return RETRYABLE_REWRITE_CODES.has(code)
+}
 
 function batchCharsLimit(value: unknown): number {
   const fallback = defaultAiConfig.translateBatchChars
@@ -681,7 +725,7 @@ export async function rewriteBlocks(
   onProgress?: (done: number, total: number) => void,
   options: RewriteOptions = {}
 ): Promise<void> {
-  const blocks = proseBlocks(root)
+  const blocks = proseBlocks(root).filter((block) => /\p{L}/u.test(block.textContent || ''))
   if (!root.dataset.original) root.dataset.original = root.innerHTML
   if (!blocks.length) return
   if (!blockSnapshots.has(root)) {
@@ -691,68 +735,94 @@ export async function rewriteBlocks(
     )
   }
   const limit = batchCharsLimit(options.batchChars)
-  const batches: HTMLElement[][] = []
-  let cur: HTMLElement[] = []
+  const payloads = blocks.map((block) => {
+    const masked = maskOpaqueHtml(block.innerHTML)
+    return { block, html: masked.html, slots: masked.slots }
+  })
+  const batches: Array<typeof payloads> = []
+  let cur: typeof payloads = []
   let size = 0
-  for (const block of blocks) {
-    const len = block.innerHTML.length
-    if (cur.length && size + len > limit) {
+  for (const item of payloads) {
+    const len = item.html.length
+    if (cur.length && (cur.length >= MAX_BLOCKS_PER_BATCH || size + len > limit)) {
       batches.push(cur)
       cur = []
       size = 0
     }
-    cur.push(block)
+    cur.push(item)
     size += len
   }
   if (cur.length) batches.push(cur)
   const maxTokens = options.maxTokens ?? defaultAiConfig.maxTokens.translate
   let done = 0
-  for (const batch of batches) {
+  const total = payloads.length
+
+  const applyResult = (items: typeof payloads, out: string[]) => {
+    items.forEach((item, index) => {
+      const block = item.block
+      const isHeading = block.matches('h1, h2, h3, h4, h5, h6')
+      const headingId = isHeading ? block.id : ''
+      const anchorHtml = headingId ? block.querySelector('a.anchor')?.outerHTML || '' : ''
+      const restored = unmaskOpaqueHtml(sanitizeHtml(String(out[index])), item.slots)
+      if (restored !== null) {
+        block.innerHTML = restored
+        if (headingId) {
+          block.querySelectorAll('a.anchor').forEach((anchor) => anchor.remove())
+          if (anchorHtml) restoreHeadingAnchor(block, anchorHtml, headingId)
+        }
+      }
+      done += 1
+    })
+    onProgress?.(done, total)
+  }
+
+  const processBatch = async (items: typeof payloads): Promise<void> => {
     if (options.signal?.aborted) throw new AiError('aborted')
-    const payloadHtml = batch.map((block) => block.innerHTML)
+    const payloadHtml = items.map((item) => item.html)
     const key = cacheKey(
       'rewrite',
-      2,
+      REWRITE_CACHE_VERSION,
       { maxTokens, instruction },
       payloadHtml,
       options.model
     )
-    const out = await cached(
-      key,
-      async () => {
-        const res = await ask(instruction + REWRITE_SUFFIX, { blocks: payloadHtml }, {
-          json: true,
-          maxTokens,
-          model: options.model,
-          endpoint: options.endpoint,
-          signal: options.signal,
-          onMeta: options.onMeta
-        })
-        const list: unknown = res?.blocks
-        if (
-          !Array.isArray(list) ||
-          list.length !== batch.length ||
-          !list.every((item: unknown) => typeof item === 'string')
-        ) {
-          throw new AiError('bad_json')
-        }
-        return list as string[]
-      },
-      { shouldCache: (value) => value.length === batch.length }
-    )
-    batch.forEach((block, index) => {
-      const isHeading = block.matches('h1, h2, h3, h4, h5, h6')
-      const headingId = isHeading ? block.id : ''
-      const anchorHtml = headingId ? block.querySelector('a.anchor')?.outerHTML || '' : ''
-      block.innerHTML = sanitizeHtml(String(out[index]))
-      if (headingId) {
-        block.querySelectorAll('a.anchor').forEach((anchor) => anchor.remove())
-        if (anchorHtml) restoreHeadingAnchor(block, anchorHtml, headingId)
+    try {
+      const out = await cached(
+        key,
+        async () => {
+          const res = await ask(instruction + REWRITE_SUFFIX, { blocks: payloadHtml }, {
+            json: true,
+            maxTokens,
+            model: options.model,
+            endpoint: options.endpoint,
+            signal: options.signal,
+            onMeta: options.onMeta
+          })
+          const list: unknown = res?.blocks
+          if (
+            !Array.isArray(list) ||
+            list.length !== items.length ||
+            !list.every((item: unknown) => typeof item === 'string')
+          ) {
+            throw new AiError('bad_json')
+          }
+          return list as string[]
+        },
+        { shouldCache: (value) => value.length === items.length }
+      )
+      applyResult(items, out)
+    } catch (error) {
+      if (items.length > 1 && !options.signal?.aborted && isRetryableRewriteError(error)) {
+        const mid = Math.ceil(items.length / 2)
+        await processBatch(items.slice(0, mid))
+        if (!options.signal?.aborted) await processBatch(items.slice(mid))
+        return
       }
-    })
-    done += batch.length
-    onProgress?.(done, blocks.length)
+      throw error
+    }
   }
+
+  for (const batch of batches) await processBatch(batch)
   root.dispatchEvent(new CustomEvent('ai:content-updated', { bubbles: true }))
   scheduleTocRefresh()
 }

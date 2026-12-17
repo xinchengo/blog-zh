@@ -138,11 +138,19 @@ function upstreamErrorMessage(code: string): string {
       return 'Upstream AI request timed out'
     case 'upstream_unreachable':
       return 'Unable to reach upstream AI service'
+    case 'upstream_truncated':
+      return 'Upstream response was truncated'
     case 'empty_response':
       return 'Upstream returned an empty response'
     default:
       return 'Upstream AI service returned an error'
   }
+}
+
+function isTruncatedFinishReason(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const reason = value.trim().toLowerCase()
+  return reason === 'length' || reason === 'max_tokens' || reason === 'max_output_tokens'
 }
 
 function extractUpstreamError(payload: unknown): unknown {
@@ -618,6 +626,7 @@ function transformUpstreamSse(
       let fullText = ''
       let closed = false
       let sawFinishReason = false
+      let truncated = false
       const send = (event: unknown) => {
         out.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
       }
@@ -688,7 +697,8 @@ function transformUpstreamSse(
         const raw = dataLines.join('\n').trim()
         if (!raw) return
         if (raw === '[DONE]') {
-          finish()
+          if (truncated) fail('upstream_truncated')
+          else finish()
           return
         }
         let payload: unknown
@@ -710,6 +720,7 @@ function transformUpstreamSse(
               fail(classifyUpstreamError(choice.error))
               return
             }
+            if (isTruncatedFinishReason(choice.finish_reason)) truncated = true
             if (typeof choice.finish_reason === 'string' && choice.finish_reason) {
               sawFinishReason = true
             }
@@ -744,7 +755,8 @@ function transformUpstreamSse(
           if (buffer.trim()) processBlock(buffer)
         }
         if (!closed) {
-          if (sawFinishReason) finish()
+          if (truncated) fail('upstream_truncated')
+          else if (sawFinishReason) finish()
           else if (fullText) fail('upstream_unreachable')
           else fail('empty_response')
         }
@@ -922,6 +934,12 @@ async function handleLive(
     return errorResponse(code, upstreamErrorMessage(code), upstreamErrorStatus(code), cors)
   }
   const text = extractContent(parsed)
+  const truncated = isRecord(parsed) && Array.isArray(parsed.choices)
+    ? parsed.choices.some((choice) => isRecord(choice) && isTruncatedFinishReason(choice.finish_reason))
+    : false
+  if (truncated) {
+    return errorResponse('upstream_truncated', upstreamErrorMessage('upstream_truncated'), 502, cors)
+  }
   if (!text) {
     return errorResponse('empty_response', upstreamErrorMessage('empty_response'), 502, cors)
   }
