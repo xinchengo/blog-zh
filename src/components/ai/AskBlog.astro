@@ -978,7 +978,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           endpoint: this.dataset.endpoint || undefined,
           system,
           history: this.history.slice(-6),
-          maxTokens: 480,
+          maxTokens: 700,
           signal,
           stream: (delta: string) => {
             if (runId !== this.seq) return

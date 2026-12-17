@@ -641,7 +641,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
         const result = await cached(key, () =>
           ask(TLDR_PROMPT, text, {
             endpoint: this.dataset.endpoint || undefined,
-            maxTokens: 240,
+            maxTokens: 600,
             signal,
             stream: (delta: string) => {
               if (runId !== this.seq) return
@@ -711,7 +711,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           endpoint: this.dataset.endpoint || undefined,
           system: this.dataset.persona,
           history: this.history.slice(-6),
-          maxTokens: 420,
+          maxTokens: 700,
           signal,
           stream: (delta: string) => {
             if (runId !== this.seq) return

@@ -229,31 +229,26 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 | Cloudflare API `GET .../connectivity/directory/services` 403 `code: 10000 Authentication error` | 当前 token 缺 `Connectivity Directory Read` / `Bind` / `Admin`（列出 VPC Service 至少需要 Read，绑定已有 Service 至少需要 Bind） | 给部署 token 增加对应权限（推荐 `Connectivity Directory Bind`，可按需 `Admin`）后重试 |
 | `wrangler deploy` 添加 `vpc_services` 失败（权限/认证错误） | token 缺 `Connectivity Directory Bind`（`vpc_networks` 直接绑 Tunnel 需 `Connectivity Directory Admin`） | 补权限；或先用不带 VPC binding 的配置部署 staging |
 
-## 8. 当前状态与剩余阻塞
+## 8. 当前状态与验证结果
 
 已完成并验证：
 
-- `astro-pure-ai` 仓库已创建并推送 `main`（含可选 `AI_UPSTREAM` VPC binding 模板与文档）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
-- 临时 Cloudflare 探测工作流/脚本的探测结果已保存到 `evidence/vpc/` 后从仓库移除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`。
-- Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（值来自 `/data/.env` 第二个 API key，未回显、未入库），`deploy-staging.yml` 已将其同步为 staging Worker secret（日志仅显示 secret 名称）。
-- `deploy-staging.yml` 最近一次部署成功：staging Worker `blog-zh-ai-staging` 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；`wrangler.staging.jsonc` 已删除 `AI_MOCK`，加入 `vpc_services` binding `AI_UPSTREAM`（当前指向 VPC Service `llm-api`，`01a28148-db5f-7cc0-a305-d09c1290ea90`）、`OPENAI_BASE_URL=http://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。
-- Workers VPC 权限已通过（此前 403 `code: 10000` 已解决）：`GET /accounts/<id>/connectivity/directory/services` HTTP 200，且带 `vpc_services` binding 的 staging 部署成功。Cloudflare 账号下发现两个 HTTP VPC Service（共享 tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`）：
-  - `the-llm-api`（service_id `01a2814e-002d-7351-ad7b-1abd5e721302`）：host `llm.ustc.edu.cn`，http/80 + https/443，TLS `verify_full`；用它请求 `https://api.llm.ustc.edu.cn/v1` 报 TLS hostname mismatch（证书不匹配），请求 `https://llm.ustc.edu.cn` 返回 HTTP 405，请求 `http://api.llm.ustc.edu.cn/v1` 返回 HTTP 400 `Unknown Virtual Host`，不能作为 `api.llm.ustc.edu.cn` 上游。
-  - `llm-api`（service_id `01a28148-db5f-7cc0-a305-d09c1290ea90`）：host `127.0.0.1`，仅 http/8790（https_port null，TLS disabled）；通过它请求 `http://api.llm.ustc.edu.cn/v1` 或 `http://127.0.0.1:8790/v1` 可到达 OpenAI-compatible 接口，但带当前 `OPENAI_API_KEY` 返回 HTTP 401 `{"error":{"message":"invalid api key","type":"invalid_request_error","code":401}}`；诊断确认 Worker secret 长度 25、`sk-` 前缀与 `/data/.env` 第二个 key 一致（未回显值）。
-- staging 当前实测（沙箱 HTTP/80 访问 + WebFetch 复核 HTTPS `/api/ai/health`）：
+- `astro-pure-ai` 仓库已推送 `main`（`962b7f4` 已同步实测 `the-llm-api` VPC Service、`https://api.llm.ustc.edu.cn/v1`、`deepseek-flash` 示例配置）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
+- 临时 Cloudflare 探测工作流/脚本已清除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`。
+- Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（`/data/.env` 第二个 key，未回显、未入库），`deploy-staging.yml` 已同步为 staging Worker secret。run76 经 `the-llm-api` VPC Service 实测 token2：`POST https://api.llm.ustc.edu.cn/v1/chat/completions`（model `deepseek-flash`，非流式）HTTP 200、`GET /v1/models` HTTP 200（模型列表包含 `deepseek-flash`）。证据 `evidence/vpc/run76`。
+- `the-llm-api`（service_id `01a2814e-002d-7351-ad7b-1abd5e721302`）最新配置已生效：host `api.llm.ustc.edu.cn`，http/80 + https/443，TLS `verify_full`，updated_at `2026-12-17T00:49:44Z`，经 tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`。另一 Service `llm-api`（`01a28148-db5f-7cc0-a305-d09c1290ea90`，127.0.0.1:8790 HTTP）不再用于 staging。
+- `deploy-staging.yml` 最近一次部署成功：staging Worker `blog-zh-ai-staging` 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；`wrangler.staging.jsonc` 已删除 `AI_MOCK`，指向 `the-llm-api`、`OPENAI_BASE_URL=https://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。
+- staging 实测（沙箱 HTTP/80 访问 + WebFetch 复核 HTTPS `/api/ai/health`）：
   - `GET /api/ai/health` → 200 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`；
-  - `POST /api/ai/chat`（真实上游）→ 502 `{"error":{"code":"upstream_auth","message":"Upstream AI authentication failed"}}`（上游 401 `invalid api key`）；真实 SSE 流式对话、摘要、问作者尚未通过。证据：`evidence/vpc/run66`–`run72`、`evidence/vpc/live/`。
+  - `POST /api/ai/chat` SSE 对话 → 200 `text/event-stream`，`meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`；
+  - 三句话摘要（TLDR payload）与问作者（author persona payload）SSE → 均 200，live SSE 完整返回；
+  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；已将 `PostAiTools`（TLDR 600、问作者 700）与 `AskBlog`（700）上调，并用 `maxTokens` 600 实测摘要完整三句输出。证据 `evidence/vpc/live2/`。
 - 本地无 key 真实验证（Round 4）：`wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 live health、非流式、流式 SSE 与浏览器三项功能；证据 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
+- 临时诊断 Worker 已清理（workflow cleanup 成功）；所有日志/仓库/文档均未包含 key 值。
 
-剩余阻塞（需要用户确认/处理后才能完成真实 LLM/VPC staging 验证）：
+剩余事项：
 
-1. **上游鉴权被拒**：`llm-api` VPC Service 返回 401 `invalid api key`。当前 Worker/Forgejo secret 使用的是 `/data/.env` 第二个 key（已通过 Forgejo secret API 重写为同一值并重新部署，现象不变）。请确认：
-   - 该 key 是否有效、是否属于 `llm-api`（`127.0.0.1:8790`）这个上游服务，或是否已过期/需要重新申请；
-   - 应使用哪个 key（`/data/.env` 第一个 key 尚未测试，未经确认不使用）以及对应哪个上游；
-   - 是否需要改用其他模型（如 `qwen-chat`）或 endpoint。
-2. **`the-llm-api` VPC Service 与目标域名不匹配**：该 Service 配置 host 为 `llm.ustc.edu.cn`（TLS 证书不匹配 `api.llm.ustc.edu.cn`，并返回 405/400），无法代理 `https://api.llm.ustc.edu.cn/v1`。请确认是否应使用 `llm-api` Service（若 key 正确），或修正/重建指向 `api.llm.ustc.edu.cn` 的 VPC Service/证书（需用户或有 `Connectivity Directory Admin` 权限的人处理；不擅自修改）。
-3. **真实 LLM/VPC staging 验证与插件示例同步待完成**：拿到可用上游与有效 key 后，更新 `wrangler.staging.jsonc`（必要时调整 service_id/base URL/model），push `feat/astro-ai` 触发 `deploy-staging.yml`，验证 health `mode:"live"`/`vpc:true` 与真实 SSE 对话、摘要、问作者；随后把可用配置同步到插件仓库 `astro-pure-ai` 示例模板。
-4. **生产上线未进行**：`main` 保持基线未动；必须等 staging 真实 LLM 流式验证通过且用户明确确认后，才按第 6 节合并上线。
+1. **生产上线未进行**：`main` 保持基线未动；正式上线前请按第 5 节做浏览器三项功能验证（本轮仅用 curl 验证 SSE 接口），确认后再按第 6 节合并上线。
 
 ## 9. 安全提醒
 
