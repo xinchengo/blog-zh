@@ -195,7 +195,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 6. 浏览器验证（文章页 `/blog/storage-protocols/` 与问博客弹窗）：
    - TL;DR、问作者、问博客、分享文案、原地翻译（切换原文恢复）、划词解释、代码解释真实可用；问作者多轮、问博客显示参考来源；首页读者方向推荐正常；frontmatter 开启 `ai.quiz` 后测验可判分、`ai.readNext` 下推荐三篇；
-   - 模型下拉（文章工具条与问博客弹窗）选项与 `models` 一致，切换后 `localStorage` 的 `ai:model` 记住并在请求中携带 `model`，刷新后保持；非法存储值回退默认；
+   - 模型下拉（文章工具条与问博客弹窗）选项与 `models` 一致，切换后 `localStorage` 的 `ai:model` 记住并在请求中携带 `model`，刷新后保持；同一浏览器其他标签页通过 `storage` 事件即时同步下拉（校验/回退规则一致，不写回存储，派发 `ai:model-changed`）；非法存储值或清空回退默认；
    - 翻译整篇（默认每批 ≤12000 HTML 字符且 ≤60 个块，可通过 `translateBatchChars` 调整 500..20000；SVG/媒体 HTML 用占位符遮罩，不发送 SVG path；`translateConcurrency` 默认 2、夹取 1..4，可通过组件 `config` prop 或 `data-translate-concurrency` 调整，建议 2–3 以留足 Worker 限流余量）保留标题 id/锚点，翻译与恢复原文后右侧 TOC 链接与滚动高亮仍与当前章节一致；有限并发批次结果仍按原块顺序写回、进度单调递增，每批独立重试/缓存；遇 `upstream_truncated`/`bad_json`/`empty_response`/`upstream_timeout`/`stream_interrupted`/`payload_too_large` 会自动二分重试，瞬断 `upstream_unreachable`/`upstream_error` 同批最多 3 次尝试（并发批次内独立生效）；任一 batch 致命失败会中止在途请求并恢复原文，切换语言/切回原文会 abort 所有在途请求；重复触发相同翻译/TLDR/推荐等命中 `localStorage` `pai:cache:v1:` 缓存（rewrite version=3）且不再发网络请求，错误响应不缓存；
    - 写作脚本可在本地用 `npm run ai:meta -- --dry` / `npm run ai:alt -- --dry` 验证（`.ai-cache/` 忽略且不含 key）；
    - 生成中点「停止生成」立即中断并显示「已停止。」，点「重试」成功且不重复用户消息；

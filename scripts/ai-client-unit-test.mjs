@@ -12,6 +12,7 @@ const {
   getSelectedModel,
   setSelectedModel,
   getEffectiveModel,
+  bindModelSelect,
   refreshToc,
   parseJsonLoose,
   sanitizeHtml,
@@ -518,6 +519,116 @@ async function expectAiError(fn, code) {
       }
     )
     assert.deepEqual(sentModels, ['deepseek-flash', 'qwen-flash', 'deepseek-flash'])
+
+    defaultAiConfig.models = [
+      { id: 'deepseek-flash', label: 'DeepSeek Flash' },
+      { id: 'qwen-flash', label: 'Qwen Flash' },
+      { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
+    ]
+    const windowListeners = new Map()
+    const dispatched = []
+    const previousWindow = globalThis.window
+    const mockWindow = {
+      addEventListener(type, listener) {
+        if (!windowListeners.has(type)) windowListeners.set(type, new Set())
+        windowListeners.get(type).add(listener)
+      },
+      removeEventListener(type, listener) {
+        windowListeners.get(type)?.delete(listener)
+      },
+      dispatchEvent(event) {
+        dispatched.push(event)
+        for (const listener of [...(windowListeners.get(event.type) || [])]) listener(event)
+        return true
+      }
+    }
+    const makeSelect = () => {
+      const listeners = new Map()
+      return {
+        value: '',
+        options: [{ value: '' }, { value: 'qwen-flash' }, { value: 'glm-5.3-flash' }],
+        addEventListener(type, listener) {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type).add(listener)
+        },
+        removeEventListener(type, listener) {
+          listeners.get(type)?.delete(listener)
+        }
+      }
+    }
+    const fireStorage = (key) => {
+      for (const listener of [...(windowListeners.get('storage') || [])]) listener({ key })
+    }
+    globalThis.window = mockWindow
+    try {
+      store.clear()
+      store.set('ai:model', 'qwen-flash')
+      const selectA = makeSelect()
+      const selectB = makeSelect()
+      const unbindA = bindModelSelect(selectA)
+      const unbindB = bindModelSelect(selectB)
+      assert.equal(selectA.value, 'qwen-flash')
+      assert.equal(selectB.value, 'qwen-flash')
+      assert.equal(windowListeners.get('storage').size, 1)
+      let writes = 0
+      const origSet = globalThis.localStorage.setItem
+      const origRemove = globalThis.localStorage.removeItem
+      globalThis.localStorage.setItem = (...args) => {
+        writes += 1
+        return origSet(...args)
+      }
+      globalThis.localStorage.removeItem = (...args) => {
+        writes += 1
+        return origRemove(...args)
+      }
+      dispatched.length = 0
+      store.set('ai:model', 'glm-5.3-flash')
+      fireStorage('ai:model')
+      assert.equal(selectA.value, 'glm-5.3-flash')
+      assert.equal(selectB.value, 'glm-5.3-flash')
+      assert.equal(dispatched.length, 1)
+      assert.equal(dispatched[0].type, 'ai:model-changed')
+      assert.equal(dispatched[0].detail.model, 'glm-5.3-flash')
+      assert.equal(writes, 0)
+
+      store.set('ai:model', 'not-allowed')
+      fireStorage('ai:model')
+      assert.equal(selectA.value, '')
+      assert.equal(selectB.value, '')
+      assert.equal(dispatched[dispatched.length - 1].detail.model, '')
+      assert.equal(writes, 0)
+
+      store.delete('ai:model')
+      fireStorage('ai:model')
+      assert.equal(selectA.value, '')
+      assert.equal(selectB.value, '')
+      assert.equal(dispatched[dispatched.length - 1].detail.model, '')
+      assert.equal(writes, 0)
+
+      store.set('ai:model', 'qwen-flash')
+      fireStorage('ai:model')
+      assert.equal(selectA.value, 'qwen-flash')
+      assert.equal(selectB.value, 'qwen-flash')
+      const beforeUnrelated = dispatched.length
+      fireStorage('unrelated-key')
+      assert.equal(dispatched.length, beforeUnrelated)
+      assert.equal(selectA.value, 'qwen-flash')
+      assert.equal(selectB.value, 'qwen-flash')
+
+      store.delete('ai:model')
+      windowListeners.get('storage').forEach((listener) => listener({ key: null }))
+      assert.equal(selectA.value, '')
+      assert.equal(selectB.value, '')
+      assert.equal(dispatched[dispatched.length - 1].detail.model, '')
+      assert.equal(writes, 0)
+      globalThis.localStorage.setItem = origSet
+      globalThis.localStorage.removeItem = origRemove
+      unbindA()
+      unbindB()
+    } finally {
+      if (previousWindow === undefined) delete globalThis.window
+      else globalThis.window = previousWindow
+    }
   } finally {
     defaultAiConfig.models = previousModels
     defaultAiConfig.defaultModel = previousDefault

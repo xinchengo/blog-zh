@@ -279,10 +279,30 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
 
 export const AI_MODEL_STORAGE_KEY = 'ai:model'
 const AI_MODEL_EVENT = 'ai:model-changed'
+const boundModelStorageWindows = new WeakSet<object>()
 const CACHE_PREFIX = 'pai:cache:v1:'
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const CACHE_MAX_ENTRIES = 80
 const CACHE_MAX_CHARS = 2000000
+
+function dispatchModelChanged(model: string): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.dispatchEvent(new CustomEvent(AI_MODEL_EVENT, { detail: { model } }))
+  } catch {}
+}
+
+function bindModelStorageSync(): void {
+  if (typeof window === 'undefined') return
+  if (boundModelStorageWindows.has(window)) return
+  boundModelStorageWindows.add(window)
+  window.addEventListener('storage', (event) => {
+    if (event.key !== AI_MODEL_STORAGE_KEY && event.key !== null) return
+    dispatchModelChanged(getSelectedModel())
+  })
+}
+
+if (typeof window !== 'undefined') bindModelStorageSync()
 
 export function getSelectedModel(): string {
   try {
@@ -308,11 +328,7 @@ export function setSelectedModel(model: string): void {
       else localStorage.removeItem(AI_MODEL_STORAGE_KEY)
     }
   } catch {}
-  if (typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent(AI_MODEL_EVENT, { detail: { model: value } }))
-    } catch {}
-  }
+  dispatchModelChanged(value)
 }
 
 export function getEffectiveModel(override?: string): string {
@@ -321,6 +337,7 @@ export function getEffectiveModel(override?: string): string {
 }
 
 export function bindModelSelect(select: HTMLSelectElement): () => void {
+  bindModelStorageSync()
   const sync = () => {
     const selected = getSelectedModel()
     if (selected && [...select.options].some((option) => option.value === selected)) {
