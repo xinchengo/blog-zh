@@ -114,7 +114,8 @@ export function parseJsonLoose(text: string): unknown {
 }
 
 export async function ask(prompt: string, input?: unknown, options: AskOptions = {}): Promise<any> {
-  const wantsStream = typeof options.stream === 'function'
+  // Stream JSON requests too so long reasoning responses do not hit the non-stream timeout.
+  const wantsStream = typeof options.stream === 'function' || Boolean(options.json)
   const endpoint = options.endpoint || defaultAiConfig.endpoint
   if (options.signal?.aborted) throw new AiError('aborted')
   let response: Response

@@ -9,13 +9,13 @@ assert.deepEqual(defaultAiConfig.maxTokens, {
   tldr: 600,
   author: 700,
   askBlog: 700,
-  share: 1200,
+  share: 4000,
   translate: 4000,
-  explainSelection: 400,
-  explainCode: 500,
-  quiz: 1200,
-  readNext: 700,
-  readerFit: 700
+  explainSelection: 1000,
+  explainCode: 1000,
+  quiz: 4000,
+  readNext: 4000,
+  readerFit: 4000
 })
 assert.equal(defaultAiConfig.languages.length, 7)
 assert.deepEqual(

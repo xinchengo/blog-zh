@@ -13,8 +13,8 @@
 
 ### 文件清单
 
-- `src/ai.config.ts`：站点默认配置（`siteName`、`author`、`languages` 7 项、`maxTokens: { tldr:600, author:700, askBlog:700, share:1200, translate:4000, explainSelection:400, explainCode:500, quiz:1200, readNext:700, readerFit:700 }`）+ `defineAiConfig(overrides)` 合并函数（组件支持 `config` prop 覆盖；`languages` 克隆避免共享；组件通过 data 属性把对应 `maxTokens` 传给前端请求；缓存键包含 `maxTokens`）。
-- `src/scripts/ai.ts`：同源 `ask()`、SSE 解析（跳过 keepalive 注释、处理分片、缺失终止标记识别）、`parseJsonLoose`、错误文案、`sessionStorage` 缓存、`sanitizeHtml`、`getArticleRoot`/`getArticleText`、`proseBlocks`/`rewriteBlocks`/`restoreBlocks`、`copyText`。
+- `src/ai.config.ts`：站点默认配置（`siteName`、`author`、`languages` 7 项、`maxTokens: { tldr:600, author:700, askBlog:700, share:4000, translate:4000, explainSelection:1000, explainCode:1000, quiz:4000, readNext:4000, readerFit:4000 }`）+ `defineAiConfig(overrides)` 合并函数（组件支持 `config` prop 覆盖；`languages` 克隆避免共享；组件通过 data 属性把对应 `maxTokens` 传给前端请求；缓存键包含 `maxTokens`）。
+- `src/scripts/ai.ts`：同源 `ask()`、SSE 解析（跳过 keepalive 注释、处理分片、缺失终止标记识别；`json: true` 自动走 SSE 并解析最终 JSON 以避开非流式超时）、`parseJsonLoose`、错误文案、`sessionStorage` 缓存、`sanitizeHtml`、`getArticleRoot`/`getArticleText`、`proseBlocks`/`rewriteBlocks`/`restoreBlocks`、`copyText`。
 - `src/components/ai/PostAiTools.astro`、`AskBlog.astro`、`ReadNext.astro`、`ReaderFit.astro`、`ExplainSelection.astro`、`CodeExplain.astro`、`Quiz.astro`：文章内工具条（TL;DR/问作者/分享/翻译）、站内问答浮层、推荐、划词/代码解释与测验。
 - `src/content.config.ts`：blog schema 增加 `ai` 开关（默认 tldr/askAuthor/translate/readNext=true、quiz=false）与 `takeaways?: string[]`。
 - `src/layouts/BaseLayout.astro` / `src/layouts/BlogPost.astro` / `src/pages/index.astro`：挂载 `<AskBlog />`、`PostAiTools`、`takeaways` 要点速览、`Quiz`/`ReadNext`/`CodeExplain`/`ExplainSelection` 与首页 `<ReaderFit />`。

@@ -383,17 +383,21 @@ async function expectAiError(fn, code) {
 }
 
 {
+  let capturedBody = null
   await withFetch(
-    async () =>
-      new Response(JSON.stringify({ text: '```json\n{"blocks":["a","b"]}\n```' }), {
+    async (url, init) => {
+      capturedBody = JSON.parse(init.body)
+      return new Response(JSON.stringify({ text: '```json\n{"blocks":["a","b"]}\n```' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
-      }),
+      })
+    },
     async () => {
       const result = await ask('prompt', { blocks: ['a', 'b'] }, { json: true })
       assert.deepEqual(result, { blocks: ['a', 'b'] })
     }
   )
+  assert.equal(capturedBody.stream, true)
   const deltas = []
   await withFetch(
     async () =>
@@ -412,6 +416,19 @@ async function expectAiError(fn, code) {
     }
   )
   assert.deepEqual(deltas, ['```json\n{"a":2}\n```'])
+  await withFetch(
+    async () =>
+      sseResponse([
+        block({ type: 'meta', mode: 'live', model: 'm', mock: false }),
+        block({ type: 'delta', text: '{"a":3}' }),
+        block({ type: 'done', text: '{"a":3}', mode: 'live', model: 'm', mock: false }),
+        'data: [DONE]\n\n'
+      ]),
+    async () => {
+      const result = await ask('prompt', null, { json: true })
+      assert.deepEqual(result, { a: 3 })
+    }
+  )
   console.log('PASS client ask json parses fenced JSON from JSON fallback and SSE done text')
 }
 
@@ -489,6 +506,7 @@ async function expectAiError(fn, code) {
   assert.equal(calls[0].url, '/custom/chat')
   const sent = JSON.parse(calls[0].init.body)
   assert.equal(sent.json, true)
+  assert.equal(sent.stream, true)
   assert.equal(sent.maxTokens, 2048)
   assert.ok(sent.prompt.startsWith('Translate to Chinese.'))
   assert.ok(sent.prompt.includes('same number of items'))
