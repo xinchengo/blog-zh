@@ -16,7 +16,7 @@
 - `src/components/ai/PostAiTools.astro`、`AskBlog.astro`：两项文章内功能与站内问答浮层；停止生成/重试按钮与状态处理。
 - `src/layouts/BaseLayout.astro` / `src/layouts/BlogPost.astro`：挂载 `<AskBlog />` 与 `<PostAiTools title={title} slot='header' />`。
 - `src/pages/llms.txt.ts`、`src/pages/llms-full.txt.ts`：站点索引与全文（`AskBlog` 回退数据；origin 用 `context.site` / 请求 URL，不硬编码域名）。
-- `worker/index.ts`：Worker 代理（校验、限流、Mock、OpenAI SSE/JSON 转换、错误分类映射、连接/空闲超时、abort 传播）。
+- `worker/index.ts`：Worker 代理（校验、限流、Mock、OpenAI SSE/JSON 转换、错误分类映射、连接/空闲超时、abort 传播、可选 `AI_UPSTREAM` VPC binding 转发）。
 - `wrangler.jsonc`：生产配置，`name: "blog-zh"`，`main`、`assets.binding: "ASSETS"`、`run_worker_first: ["/api/*"]`、`AI_RATE_LIMITER`（namespace_id `2001`，20 次/60 秒）、非敏感 vars（含 OpenRouter/CF Workers AI 示例注释）。
 - `wrangler.staging.jsonc`：staging 配置，`name: "blog-zh-ai-staging"`，rate limiter namespace_id `2002`；默认 `AI_MOCK: "1"` 用于无 Key 冒烟（接真实 LLM 前必须删除该 var）。
 - `.forgejo/workflows/deploy.yml`：原 push main 工作流 + `if: github.ref == 'refs/heads/main'` 保护 + 可选 secret 同步步骤（保持原明文 `CLOUDFLARE_ACCOUNT_ID` 与 `secrets.CLOUDFLARE_API_TOKEN`）。
@@ -38,6 +38,7 @@
 | `UPSTREAM_TIMEOUT_MS` | vars（可选） | 上游连接超时与 SSE 空闲超时（毫秒），默认 `45000`，夹取 `50..300000`；每收到 chunk/keepalive 重置空闲计时 |
 | `AI_MOCK` | 仅 staging / 本地 | `"1"` 无 Key 返回内置中文 Mock；**生产 `wrangler.jsonc` 不设置** |
 | `ALLOWED_ORIGINS` | 仅开发/预览 | 逗号分隔额外 Origin（如 `http://localhost:4321,http://127.0.0.1:4321`） |
+| `AI_UPSTREAM` | `wrangler*.jsonc` 的 `vpc_services` / `vpc_networks` binding | 可选 Workers VPC binding（如 `the-llm-api` 私有服务）。存在时 Worker 用 `env.AI_UPSTREAM.fetch(...)` 发上游请求；不存在时回退全局 `fetch()`，Mock/公网 provider 照常可用；`/api/ai/health` 的 `vpc` 字段反映是否启用 |
 | `ASSETS` | `assets.binding` | 同 Worker 托管 `dist/` |
 | `AI_RATE_LIMITER` | `ratelimits` | 每 IP 20 次/60 秒（近似限流） |
 
@@ -57,7 +58,7 @@ CI=1 WRANGLER_SEND_METRICS=false npx --yes wrangler@4 dev --config wrangler.json
 
 # 单测与浏览器冒烟（Chromium 路径可按环境调整）
 node --experimental-strip-types scripts/config-unit-test.mjs
-node --experimental-strip-types scripts/worker-unit-test.mjs     # 28 项
+node --experimental-strip-types scripts/worker-unit-test.mjs     # 30 项
 node --experimental-strip-types scripts/ai-client-unit-test.mjs  # 12 项
 NODE_PATH="$(npm root -g)" CHROMIUM_PATH=/usr/bin/chromium \
   SCREENSHOT_DIR=/tmp/ai-smoke RESULT_FILE=/tmp/ai-smoke/result.json \

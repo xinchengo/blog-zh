@@ -13,6 +13,29 @@
     // Non-secret provider settings only. Never put OPENAI_API_KEY here;
     // set it with: npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.jsonc
     //
+    // Workers VPC upstream (optional): to route upstream requests through a private
+    // service instead of the public Internet, add a VPC binding named AI_UPSTREAM
+    // (the Worker uses it automatically when present; health reports "vpc": true).
+    // Existing VPC Service (token/role needs Connectivity Directory Bind; Read can list):
+    //   "vpc_services": [
+    //     {
+    //       "binding": "AI_UPSTREAM",
+    //       "service_id": "<VPC_SERVICE_ID>",
+    //       "remote": true
+    //     }
+    //   ],
+    // Or bind a whole Cloudflare Tunnel via VPC Network
+    // (requires Connectivity Directory Admin):
+    //   "vpc_networks": [
+    //     {
+    //       "binding": "AI_UPSTREAM",
+    //       "tunnel_id": "<TUNNEL_ID>",
+    //       "remote": true
+    //     }
+    //   ],
+    // For VPC Services, OPENAI_BASE_URL's host/scheme set Host/SNI and HTTP vs HTTPS;
+    // the service's configured host/port handle routing.
+    //
     // OpenRouter free-model example (see templates/providers/openrouter.wrangler-vars.jsonc):
     //   "OPENAI_BASE_URL": "https://openrouter.ai/api/v1",
     //   "OPENAI_MODEL": "nvidia/nemotron-3.5-lightning:free",

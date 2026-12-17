@@ -2,6 +2,9 @@
 # Keep AI_MOCK=1 for a no-key local demo. Set AI_MOCK=0 and OPENAI_API_KEY to test a real upstream.
 # OPENAI_AUTH_MODE defaults to bearer; set it to none only for keyless local/anonymous test endpoints
 # or self-hosted upstreams without authentication (production real providers should keep bearer + secret).
+# Workers VPC: AI_UPSTREAM is a Worker binding configured under vpc_services/vpc_networks in
+# wrangler*.jsonc (not a .dev.vars value). When present, upstream fetches use env.AI_UPSTREAM.fetch;
+# when absent, the Worker falls back to global fetch (mock and public providers keep working).
 AI_MOCK=1
 # ALLOWED_ORIGINS=http://localhost:4321,http://127.0.0.1:4321
 # UPSTREAM_TIMEOUT_MS=45000

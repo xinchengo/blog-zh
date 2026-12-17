@@ -130,6 +130,7 @@ function timeoutRace(promise, ms, label) {
   const healthPayload = await health.json()
   assert.equal(healthPayload.mode, 'live')
   assert.equal(healthPayload.configured, false)
+  assert.equal(healthPayload.vpc, false)
   console.log('PASS missing OPENAI_API_KEY without mock -> 503 no_key and health configured=false')
 }
 
@@ -306,6 +307,77 @@ function timeoutRace(promise, ms, label) {
       console.log('PASS OpenRouter and Cloudflare Workers AI compatible base URLs resolve to /chat/completions')
     }
   )
+}
+
+{
+  const bindingCalls = []
+  let globalCalled = false
+  await withFetch(
+    async () => {
+      globalCalled = true
+      throw new Error('global fetch must not be used when AI_UPSTREAM binding is configured')
+    },
+    async () => {
+      const env = {
+        ...liveEnv,
+        AI_UPSTREAM: {
+          async fetch(url, init) {
+            bindingCalls.push({ url: String(url), init })
+            if (JSON.parse(init.body).stream) {
+              return makeSseResponse(async (send) => {
+                send(sseBlock({ choices: [{ delta: { content: '私有' } }] }))
+                send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]'))
+              }, init.signal)
+            }
+            return new Response(
+              JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'vpc ok' } }] }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            )
+          }
+        }
+      }
+      const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), env)
+      const healthPayload = await health.json()
+      assert.equal(healthPayload.configured, true)
+      assert.equal(healthPayload.vpc, true)
+      const response = await worker.fetch(chatRequest({ prompt: 'hello' }), env)
+      assert.equal(response.status, 200)
+      const payload = await response.json()
+      assert.equal(payload.text, 'vpc ok')
+      assert.equal(payload.mode, 'live')
+      const streamed = await worker.fetch(chatRequest({ prompt: 'hello', stream: true }), env)
+      const events = await readEvents(streamed)
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '私有')
+    }
+  )
+  assert.equal(globalCalled, false)
+  assert.equal(bindingCalls.length, 2)
+  for (const call of bindingCalls) {
+    assert.equal(call.url, 'https://upstream.example/v1/chat/completions')
+    assert.equal(call.init.method, 'POST')
+    assert.equal(call.init.headers.Authorization, 'Bearer unit-key')
+    assert.ok(call.init.signal)
+  }
+  assert.equal(JSON.parse(bindingCalls[0].init.body).model, 'unit-model')
+  console.log('PASS AI_UPSTREAM binding handles JSON and SSE upstream calls without global fetch')
+}
+
+{
+  const env = {
+    ...liveEnv,
+    AI_UPSTREAM: {
+      async fetch() {
+        throw new Error('vpc tunnel unavailable')
+      }
+    }
+  }
+  const response = await worker.fetch(chatRequest({ prompt: 'hi' }), env)
+  assert.equal(response.status, 502)
+  const payload = await response.json()
+  assert.equal(payload.error.code, 'upstream_unreachable')
+  assert.ok(!JSON.stringify(payload).includes('vpc tunnel unavailable'))
+  console.log('PASS AI_UPSTREAM binding failures map to 502 upstream_unreachable without leaking details')
 }
 
 {

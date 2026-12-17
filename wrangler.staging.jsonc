@@ -12,6 +12,17 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
+  // Workers VPC upstream (optional). Add a binding named AI_UPSTREAM pointing at the
+  // the-llm-api VPC Service (service_id) to route upstream requests privately.
+  // Requires the Connectivity Directory Bind role/permission; the service must be
+  // reachable through an active Cloudflare Tunnel. See wrangler.jsonc comments.
+  // "vpc_services": [
+  //   {
+  //     "binding": "AI_UPSTREAM",
+  //     "service_id": "<VPC_SERVICE_ID>",
+  //     "remote": true
+  //   }
+  // ],
   "vars": {
     // Zero-key smoke test by default. Before a real LLM test, remove AI_MOCK (or set "0")
     // and replace the provider vars below (examples: templates/providers/*.wrangler-vars.jsonc).

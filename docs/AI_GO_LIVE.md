@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | Forgejo token | scope 至少 `read:repository` + `write:repository` | 当前 public-only token 不能读私有 `blog-zh`、不能创建/推送仓库（会 403 / `token scope is limited to public users`）。写入 `~/.netrc` 后 `chmod 600 ~/.netrc`，绝不放进仓库/命令参数/日志 |
 | Forgejo 新仓库 | `git.lixinchen.com/xinchengo/astro-pure-ai` | 通过网页或 API 创建空仓库（建议私有），用于 push 插件 `main` |
-| `CLOUDFLARE_API_TOKEN` | **仅 CI 仓库 secret**（Workers Scripts Edit 或 Workers Admin） | 供 Forgejo Actions 的 `deploy.yml` / `deploy-staging.yml` 部署与写 secret；**不是** Worker var/secret；不要提交到仓库 |
+| `CLOUDFLARE_API_TOKEN` | **仅 CI 仓库 secret**（Workers Scripts Edit 或 Workers Admin；Workers VPC 绑定还需 Connectivity Directory 权限，见下） | 供 Forgejo Actions 的 `deploy.yml` / `deploy-staging.yml` 部署与写 secret；**不是** Worker var/secret；不要提交到仓库 |
+| Workers VPC 权限 | Cloudflare API token / 账号角色 | 查询/列出 VPC Service 与 Tunnel：`Connectivity Directory Read`；绑定已有 VPC Service（`vpc_services`）：`Connectivity Directory Bind`；创建/修改/删除 VPC Service 或直接用 `vpc_networks` 绑 Tunnel：`Connectivity Directory Admin`。只部署普通 Worker（无 VPC binding）不需要这些权限 |
 | Cloudflare Account ID | `32bf9d1a93caa9d52f5b4a1b1e099a23` | 非密钥，工作流中已内联；也可改成 `${{ secrets.CLOUDFLARE_ACCOUNT_ID }}` |
 | `OPENAI_API_KEY` | **Worker secret** | 上游 provider key；staging 用 `npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.staging.jsonc`，生产用 `--config wrangler.jsonc`；本地放未提交 `.dev.vars`（`OPENAI_AUTH_MODE=none` 时不需要且不会发送） |
 | `OPENAI_AUTH_MODE` | 可选 Worker var（默认 `bearer`） | `bearer` 需 `OPENAI_API_KEY` 并发送 `Authorization: Bearer`；`none` 仅用于无 key 本地/匿名测试端点或自托管无鉴权端点，完全不发送 `Authorization`（即使有 key），且必须同时配置 `OPENAI_BASE_URL`/`OPENAI_MODEL`；未知值回退 `bearer`；**生产真实 provider 保持 `bearer` + secret，勿在生产 `wrangler*.jsonc` 设 `none`** |
@@ -21,6 +22,7 @@
 | 仓库 secret `OPENAI_API_KEY`（可选） | 仅 Forgejo 仓库 secret | 若配置，工作流 deploy 后的可选步骤会同步并覆盖对应 Worker secret；若手动 `secret put`，不要同时配置或在别处改不一致 |
 | `AI_MOCK` | 仅 staging / 本地 `.dev.vars` | `"1"` 无 Key Mock；**生产 `wrangler.jsonc` 不设置**；staging 做真实 LLM 测试前必须删除或设 `"0"` |
 | `ALLOWED_ORIGINS` | 仅开发/预览 | 逗号分隔额外 Origin，例如 `http://localhost:4321,http://127.0.0.1:4321` |
+| `AI_UPSTREAM` | `wrangler*.jsonc` 的 `vpc_services` / `vpc_networks` binding | 可选 Workers VPC binding。存在时 `worker/index.ts` 用 `env.AI_UPSTREAM.fetch(...)` 访问上游；不存在时回退全局 `fetch()`（Mock/公网 provider 不受影响）。`/api/ai/health` 的 `vpc` 字段反映是否启用 |
 
 ### 上游配置示例（只写非敏感 vars；key 走 secret）
 
@@ -32,6 +34,27 @@
 | OVHcloud AI Endpoints 匿名（**仅本地/匿名测试或自托管无鉴权，非生产默认**） | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1` | `Mistral-Small-3.2-24B-Instruct-2506` | `off`（`OPENAI_AUTH_MODE=none`，无 key） |
 
 OpenRouter 免费模型限额、Cloudflare Workers AI 免费额度/模型 ID 会变化；Cloudflare Workers AI 的 `OPENAI_API_KEY` 需使用带 Workers AI 权限的 Cloudflare API token（建议与部署 token 分开；无需新增 Worker binding 或改代码）。配置模板见插件仓库 `templates/providers/`。OVHcloud 匿名端点无 SLA、限额严格且可能变化（实测每 IP/模型每年 1 次，`x-ratelimit-limit-year: 1`；429 响应带 `retry-after`/`ratelimit-reset`，需换模型），带任何 `Authorization` 会 403，只发公开内容/无害提示；只在本地 `.dev.vars` 临时使用 `OPENAI_AUTH_MODE=none`，不要写入生产或 staging 的 `wrangler*.jsonc`。
+
+### Workers VPC 上游（如 `the-llm-api` 私有服务）
+
+当上游只通过 Cloudflare Tunnel / Workers VPC 暴露时，给 Worker 增加名为 `AI_UPSTREAM` 的 binding（与 `worker/index.ts` 的 `Env.AI_UPSTREAM` 对应），凭据仍走 Worker secret `OPENAI_API_KEY`：
+
+```jsonc
+// wrangler.jsonc / wrangler.staging.jsonc（顶层，与 vars/assets 同级，不要写进 vars）
+"vpc_services": [
+  {
+    "binding": "AI_UPSTREAM",
+    "service_id": "<VPC_SERVICE_ID>",
+    "remote": true
+  }
+]
+```
+
+- 若要直接绑定整个 Cloudflare Tunnel（不预先创建 VPC Service），改用 `vpc_networks`：`{ "binding": "AI_UPSTREAM", "tunnel_id": "<TUNNEL_ID>", "remote": true }`（或 `network_id: "cf1:network"` / `"cf1:vnet:<UUID>"`）；该方式需要 `Connectivity Directory Admin`。
+- Cloudflare 权限（API token 权限 / 账号角色同名）：`Connectivity Directory Read` 查看/列出 VPC Services 与 Tunnels；`Connectivity Directory Bind` 列出/读取并在 Worker 中绑定已有 VPC Service；`Connectivity Directory Admin` 创建/更新/删除 VPC Service 以及用 `vpc_networks` 绑定 Tunnel。部署仍需 Workers Scripts Edit。
+- VPC Service 的 `fetch()` 路由由 service 配置的 host/port 决定；`OPENAI_BASE_URL` 的 scheme 决定 tunnel 内 HTTP 或 HTTPS（HTTPS 时 host 作为 Host/SNI），端口被忽略。把 `OPENAI_BASE_URL` 设为该服务期望的 host（例如 `http://the-llm-api.internal/v1` 或 `https://api.openai.com/v1`，以 VPC Service 配置为准）、`OPENAI_MODEL` 设为服务端模型 ID，`OPENAI_API_KEY` 设为该服务的 key。
+- 本地 `.dev.vars` 无法定义 binding，`wrangler dev` 使用 `remote: true` 时需要 Wrangler 登录/带 VPC 权限的 token；没有 binding 时自动回退公网 `fetch`。
+- 验证：`/api/ai/health` 应返回 `vpc: true`，再按下方真实 LLM 步骤验证 `/api/ai/chat` 流式。
 
 ## 1. 只读预检（推荐先跑）
 
@@ -161,7 +184,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
    ```bash
    curl -s https://<staging-host>/api/ai/health
-   # 期望 ok=true, mode="live", configured=true, model="<你的模型>", rateLimit=true
+   # 期望 ok=true, mode="live", configured=true, model="<你的模型>", rateLimit=true, vpc=<是否启用 AI_UPSTREAM binding>
    curl -sN -X POST https://<staging-host>/api/ai/chat \
      -H 'Content-Type: application/json' \
      -d '{"prompt":"用三句话介绍本站","stream":true}'
@@ -203,6 +226,8 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 | `502 empty_response` | 上游 200 无文本 | 检查模型/`response_format`；设 `OPENAI_JSON_MODE=off` 或 `prompt` |
 | `400/413/429 rate_limited` | 字段/体积超限或站点限流（20 次/60 秒/IP 近似值） | 缩短输入、稍后重试 |
 | 页面显示 Mock | `AI_MOCK=1` 仍在 | staging 真实测试/生产配置中删除该 var |
+| Cloudflare API `GET .../connectivity/directory/services` 403 `code: 10000 Authentication error` | 当前 token 缺 `Connectivity Directory Read` / `Bind` / `Admin`（列出 VPC Service 至少需要 Read，绑定已有 Service 至少需要 Bind） | 给部署 token 增加对应权限（推荐 `Connectivity Directory Bind`，可按需 `Admin`）后重试 |
+| `wrangler deploy` 添加 `vpc_services` 失败（权限/认证错误） | token 缺 `Connectivity Directory Bind`（`vpc_networks` 直接绑 Tunnel 需 `Connectivity Directory Admin`） | 补权限；或先用不带 VPC binding 的配置部署 staging |
 
 ## 8. 当前剩余阻塞（本地已完成部分）
 

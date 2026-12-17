@@ -2,8 +2,13 @@ interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>
 }
 
+interface FetcherBinding {
+  fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
+}
+
 interface Env {
   ASSETS?: { fetch(request: Request): Promise<Response> }
+  AI_UPSTREAM?: FetcherBinding
   OPENAI_API_KEY?: string
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
@@ -807,12 +812,17 @@ async function handleLive(
     if (authMode === 'bearer') {
       upstreamHeaders.Authorization = `Bearer ${apiKey}`
     }
-    upstream = await fetch(upstreamUrl(env), {
+    const upstreamInit: RequestInit = {
       method: 'POST',
       headers: upstreamHeaders,
       body: JSON.stringify(upstreamBody),
       signal: abortController.signal
-    })
+    }
+    const targetUrl = upstreamUrl(env)
+    const binding = env.AI_UPSTREAM
+    upstream = binding
+      ? await binding.fetch(targetUrl, upstreamInit)
+      : await fetch(targetUrl, upstreamInit)
   } catch (error) {
     cleanup()
     if (clientAborted || requestSignal?.aborted) {
@@ -1092,6 +1102,7 @@ const worker = {
           configured: mock ? true : hasLiveUpstreamConfig(env),
           model: mock ? 'mock' : (env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
           rateLimit: Boolean(env.AI_RATE_LIMITER),
+          vpc: Boolean(env.AI_UPSTREAM),
           time: new Date().toISOString()
         },
         200,
