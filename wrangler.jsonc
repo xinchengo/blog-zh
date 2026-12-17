@@ -1,5 +1,5 @@
 {
-  // Worker name: use your existing site worker name in production (blog-zh for al7ex.top).
+  // Production Worker for al7ex.top.
   "name": "blog-zh",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-16",
@@ -9,44 +9,20 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
+  // Route upstream requests through the Workers VPC Service `the-llm-api`
+  // (api.llm.ustc.edu.cn:443, HTTPS with full TLS verification).
+  // OPENAI_API_KEY is a Worker secret synced by deploy.yml; never put keys here.
+  "vpc_services": [
+    {
+      "binding": "AI_UPSTREAM",
+      "service_id": "01a2814e-002d-7351-ad7b-1abd5e721302",
+      "remote": true
+    }
+  ],
   "vars": {
-    // Non-secret provider settings only. Never put OPENAI_API_KEY here;
-    // set it with: npx wrangler@4 secret put OPENAI_API_KEY --config wrangler.jsonc
-    //
-    // Workers VPC upstream (optional): to route upstream requests through a private
-    // service instead of the public Internet, add a VPC binding named AI_UPSTREAM
-    // (the Worker uses it automatically when present; health reports "vpc": true).
-    // Existing VPC Service (token/role needs Connectivity Directory Bind; Read can list):
-    //   "vpc_services": [
-    //     {
-    //       "binding": "AI_UPSTREAM",
-    //       "service_id": "<VPC_SERVICE_ID>",
-    //       "remote": true
-    //     }
-    //   ],
-    // Or bind a whole Cloudflare Tunnel via VPC Network
-    // (requires Connectivity Directory Admin):
-    //   "vpc_networks": [
-    //     {
-    //       "binding": "AI_UPSTREAM",
-    //       "tunnel_id": "<TUNNEL_ID>",
-    //       "remote": true
-    //     }
-    //   ],
-    // For VPC Services, OPENAI_BASE_URL's host/scheme set Host/SNI and HTTP vs HTTPS;
-    // the service's configured host/port handle routing.
-    //
-    // OpenRouter free-model example (see templates/providers/openrouter.wrangler-vars.jsonc):
-    //   "OPENAI_BASE_URL": "https://openrouter.ai/api/v1",
-    //   "OPENAI_MODEL": "nvidia/nemotron-3.5-lightning:free",
-    //   "OPENAI_JSON_MODE": "off"
-    //
-    // Cloudflare Workers AI REST example (see templates/providers/cloudflare-workers-ai.wrangler-vars.jsonc):
-    //   "OPENAI_BASE_URL": "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
-    //   "OPENAI_MODEL": "@cf/zai-org/glm-4.7-flash",
-    //   "OPENAI_JSON_MODE": "off"
-    "OPENAI_BASE_URL": "https://api.openai.com/v1",
-    "OPENAI_MODEL": "gpt-4o-mini",
+    "OPENAI_BASE_URL": "https://api.llm.ustc.edu.cn/v1",
+    "OPENAI_MODEL": "deepseek-flash",
+    "AI_ALLOWED_MODELS": "deepseek-flash,qwen-flash,glm-5.3-flash",
     "OPENAI_JSON_MODE": "response_format",
     // Optional: upstream connect timeout and SSE idle timeout in ms (default 120000, clamp 50..300000).
     // "UPSTREAM_TIMEOUT_MS": "120000"
