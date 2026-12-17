@@ -614,6 +614,8 @@ const MIN_BATCH_CHARS = 500
 const MAX_BATCH_CHARS = 20000
 const MAX_BLOCKS_PER_BATCH = 60
 const REWRITE_CACHE_VERSION = 3
+const MAX_TRANSIENT_ATTEMPTS = 3
+const TRANSIENT_RETRY_DELAY_MS = 500
 const RETRYABLE_REWRITE_CODES = new Set([
   'bad_json',
   'empty_response',
@@ -622,6 +624,7 @@ const RETRYABLE_REWRITE_CODES = new Set([
   'stream_interrupted',
   'payload_too_large'
 ])
+const TRANSIENT_REWRITE_CODES = new Set(['upstream_unreachable', 'upstream_error'])
 const OPAQUE_PAIRED_RE = /<(svg|math|video|audio|canvas)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
 const OPAQUE_SINGLE_RE = /<(?:svg|math|img|video|audio|canvas)\b[^>]*\/?>/gi
 
@@ -654,6 +657,11 @@ function isRetryableRewriteError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const code = String((error as { code?: unknown }).code || '')
   return RETRYABLE_REWRITE_CODES.has(code)
+}
+
+function rewriteErrorCode(error: unknown): string {
+  if (!error || typeof error !== 'object') return ''
+  return String((error as { code?: unknown }).code || '')
 }
 
 function batchCharsLimit(value: unknown): number {
@@ -776,7 +784,7 @@ export async function rewriteBlocks(
     onProgress?.(done, total)
   }
 
-  const processBatch = async (items: typeof payloads): Promise<void> => {
+  const processBatch = async (items: typeof payloads, attempt = 1): Promise<void> => {
     if (options.signal?.aborted) throw new AiError('aborted')
     const payloadHtml = items.map((item) => item.html)
     const key = cacheKey(
@@ -812,7 +820,16 @@ export async function rewriteBlocks(
       )
       applyResult(items, out)
     } catch (error) {
-      if (items.length > 1 && !options.signal?.aborted && isRetryableRewriteError(error)) {
+      if (options.signal?.aborted) throw error
+      if (
+        TRANSIENT_REWRITE_CODES.has(rewriteErrorCode(error)) &&
+        attempt < MAX_TRANSIENT_ATTEMPTS
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS))
+        if (options.signal?.aborted) throw new AiError('aborted')
+        return processBatch(items, attempt + 1)
+      }
+      if (items.length > 1 && isRetryableRewriteError(error)) {
         const mid = Math.ceil(items.length / 2)
         await processBatch(items.slice(0, mid))
         if (!options.signal?.aborted) await processBatch(items.slice(mid))

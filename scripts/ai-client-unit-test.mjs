@@ -917,6 +917,49 @@ async function expectAiError(fn, code) {
 }
 
 {
+  const blocks = [0, 1].map((index) => ({
+    innerHTML: `<p>block ${index}</p>`,
+    textContent: `block ${index}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const sizes = []
+  let calls = 0
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const list = body.input.blocks
+      sizes.push(list.length)
+      calls += 1
+      if (calls === 1) {
+        return new Response(
+          JSON.stringify({ error: { code: 'upstream_unreachable', message: 'temporary' } }),
+          { status: 502, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      const parsed = { blocks: list.map((html) => html.replace('block', '译文')) }
+      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr')
+    }
+  )
+  assert.deepEqual(sizes, [2, 2])
+  assert.ok(blocks.every((block) => block.innerHTML.includes('译文')))
+  console.log('PASS rewriteBlocks retries transient upstream failures before giving up')
+}
+
+{
   assert.equal(errorText(new AiError('upstream_truncated')), 'AI 返回内容过长被截断，请重试。')
   console.log('PASS errorText maps upstream_truncated to a user-facing message')
 }
