@@ -44,11 +44,10 @@ const blog = defineCollection({
         .object({
           tldr: z.boolean().default(true),
           askAuthor: z.boolean().default(true),
-          translate: z.boolean().default(true),
           quiz: z.boolean().default(false),
           readNext: z.boolean().default(true)
         })
-        .default({ tldr: true, askAuthor: true, translate: true, quiz: false, readNext: true }),
+        .default({ tldr: true, askAuthor: true, quiz: false, readNext: true }),
       // Filled by `npm run ai:meta` when missing; you can also write them by hand.
       takeaways: z.array(z.string()).optional()
     })

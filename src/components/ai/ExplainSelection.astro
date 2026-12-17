@@ -29,6 +29,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     <div class='pai-explain-body'>
       <p class='pai-explain-out' data-explain-out aria-live='polite' aria-atomic='true'></p>
       <p class='pai-explain-status' data-explain-status role='status' aria-live='polite'></p>
+      <button type='button' class='pai-explain-retry' data-explain-retry hidden>重试</button>
     </div>
   </div>
 </explain-selection>
@@ -131,8 +132,24 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .dark .pai-explain-status.is-error {
     color: hsl(0 80% 72%);
   }
+  .pai-explain-retry {
+    margin-top: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+    font-size: 0.76rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .pai-explain-retry:hover {
+    color: hsl(var(--foreground) / 1);
+  }
   .pai-explain-btn:focus-visible,
-  .pai-explain-close:focus-visible {
+  .pai-explain-close:focus-visible,
+  .pai-explain-retry:focus-visible {
     outline: 2px solid hsl(var(--primary) / 1);
     outline-offset: 2px;
   }
@@ -140,16 +157,241 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
 <script>
   import { AiError, ask, cacheKey, cached, errorText, getArticleRoot } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
+
+  const FORMULA_SELECTOR = '.arithmatex, mjx-container'
+  const MAX_SELECTION_CHARS = 800
+
+  type DragInfo = {
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+    startTarget: Element
+    endTarget: Element | null
+    moved: boolean
+  }
+
+  type SimpleRect = {
+    left: number
+    top: number
+    right: number
+    bottom: number
+    width: number
+    height: number
+  }
+
+  function normalizeText(value: string): string {
+    return value.replace(/\s+/g, ' ').trim()
+  }
+
+  function outermostFormulas(scope: ParentNode): Element[] {
+    const found: Element[] = []
+    if (scope instanceof Element && scope.matches(FORMULA_SELECTOR)) found.push(scope)
+    for (const el of scope.querySelectorAll<Element>(FORMULA_SELECTOR)) found.push(el)
+    return found.filter((el) => !el.parentElement?.closest(FORMULA_SELECTOR))
+  }
+
+  function stripDelimiters(raw: string): string {
+    const tex = raw.trim()
+    if (/^\$\$[\s\S]*\$\$$/.test(tex)) return tex.slice(2, -2).trim()
+    if (/^\$[\s\S]*\$$/.test(tex)) return tex.slice(1, -1).trim()
+    if (/^\\\[[\s\S]*\\\]$/.test(tex)) return tex.slice(2, -2).trim()
+    if (/^\\\([\s\S]*\\\)$/.test(tex)) return tex.slice(2, -2).trim()
+    return tex
+  }
+
+  function extractLatex(el: Element): string {
+    const candidates: Array<string | null | undefined> = []
+    candidates.push(el.getAttribute('data-latex'))
+    const rootMath = el.matches('g[data-mml-node="math"]')
+      ? el
+      : el.querySelector('g[data-mml-node="math"]')
+    candidates.push(rootMath?.getAttribute('data-latex'))
+    candidates.push(el.querySelector('[data-latex]')?.getAttribute('data-latex'))
+    candidates.push(el.querySelector('annotation[encoding*="tex" i]')?.textContent)
+    candidates.push(el.querySelector('script[type^="math/tex"]')?.textContent)
+    for (const candidate of candidates) {
+      const value = candidate?.trim()
+      if (!value) continue
+      const stripped = stripDelimiters(value)
+      if (stripped) return stripped
+    }
+    const raw = (el.textContent || '').trim()
+    const match = raw.match(
+      /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/
+    )
+    if (match) return (match[1] || match[2] || match[3] || match[4] || '').trim()
+    return ''
+  }
+
+  function isDisplayFormula(el: Element): boolean {
+    const box = el.closest('.arithmatex') || el
+    if (box.tagName.toLowerCase() === 'div') return true
+    for (const node of [el, box]) {
+      const display = node.getAttribute('display')
+      if (display === 'true' || display === 'block') return true
+      if (node.classList.contains('math-display') || node.classList.contains('display')) {
+        return true
+      }
+    }
+    try {
+      const computed = getComputedStyle(box).display
+      if (computed === 'block' || computed === 'flex' || computed === 'grid') return true
+    } catch {}
+    try {
+      if (getComputedStyle(el).display === 'block') return true
+    } catch {}
+    return false
+  }
+
+  function formulaText(tex: string, display: boolean): string {
+    return display ? `$$${tex}$$` : `$${tex}$`
+  }
+
+  function replaceFormulas(scope: ParentNode): void {
+    for (const el of outermostFormulas(scope)) {
+      const tex = extractLatex(el)
+      if (!tex) continue
+      el.replaceWith(document.createTextNode(` ${formulaText(tex, isDisplayFormula(el))} `))
+    }
+  }
+
+  function textWithFormulas(el: Element): string {
+    if (el.matches(FORMULA_SELECTOR)) {
+      const tex = extractLatex(el)
+      if (tex) return formulaText(tex, isDisplayFormula(el))
+    }
+    const clone = el.cloneNode(true) as Element
+    replaceFormulas(clone)
+    return normalizeText(clone.textContent || '')
+  }
+
+  function selectedTextFromRange(range: Range | null, formulas: Element[]): string {
+    let text = ''
+    if (range && !range.collapsed) {
+      try {
+        const holder = document.createElement('div')
+        holder.appendChild(range.cloneContents())
+        replaceFormulas(holder)
+        text = normalizeText(holder.textContent || '')
+      } catch {
+        text = ''
+      }
+    }
+    const missing = formulas
+      .map((el) => {
+        const tex = extractLatex(el)
+        return { tex, formatted: tex ? formulaText(tex, isDisplayFormula(el)) : '' }
+      })
+      .filter((item) => item.formatted && !text.includes(item.formatted))
+      .map((item) => item.formatted)
+    if (missing.length) {
+      const extra = missing.join(' ')
+      text = text ? `${extra} ${text}` : extra
+    }
+    return text
+  }
+
+  function unionSelectionRect(range: Range | null, formulas: Element[]): SimpleRect | null {
+    let left = Infinity
+    let top = Infinity
+    let right = -Infinity
+    let bottom = -Infinity
+    let found = false
+    const add = (rect: { left: number; top: number; right: number; bottom: number; width: number; height: number }) => {
+      if (!rect || (rect.width <= 0 && rect.height <= 0)) return
+      if (
+        !Number.isFinite(rect.left) ||
+        !Number.isFinite(rect.top) ||
+        !Number.isFinite(rect.right) ||
+        !Number.isFinite(rect.bottom)
+      ) {
+        return
+      }
+      left = Math.min(left, rect.left)
+      top = Math.min(top, rect.top)
+      right = Math.max(right, rect.right)
+      bottom = Math.max(bottom, rect.bottom)
+      found = true
+    }
+    if (range && !range.collapsed) {
+      for (const rect of Array.from(range.getClientRects())) add(rect)
+    }
+    for (const el of formulas) add(el.getBoundingClientRect())
+    if (!found) return null
+    const width = Math.max(0, right - left)
+    const height = Math.max(0, bottom - top)
+    if (width === 0 && height === 0) return null
+    return { left, top, right, bottom, width, height }
+  }
+
+  function findDragFormulas(root: HTMLElement, drag: DragInfo): Element[] {
+    const minX = Math.min(drag.x1, drag.x2) - 4
+    const maxX = Math.max(drag.x1, drag.x2) + 4
+    const minY = Math.min(drag.y1, drag.y2) - 6
+    const maxY = Math.max(drag.y1, drag.y2) + 6
+    const startFormula = drag.startTarget.closest(FORMULA_SELECTOR)
+    const endFormula = drag.endTarget?.closest(FORMULA_SELECTOR) || null
+    return outermostFormulas(root).filter((el) => {
+      if (
+        startFormula &&
+        (el === startFormula || el.contains(startFormula) || startFormula.contains(el))
+      ) {
+        return true
+      }
+      if (endFormula && (el === endFormula || el.contains(endFormula) || endFormula.contains(el))) {
+        return true
+      }
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return false
+      return rect.right >= minX && rect.left <= maxX && rect.bottom >= minY && rect.top <= maxY
+    })
+  }
+
+  function buildContext(anchorNode: Node | null, formulas: Element[]): string {
+    const anchorElement = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement || null
+    const blockSelector = 'p, li, h2, h3, h4, blockquote, td, th, figcaption'
+    let block: HTMLElement | null = anchorElement?.closest<HTMLElement>(blockSelector) || null
+    if (!block) {
+      for (const formula of formulas) {
+        block = formula.closest<HTMLElement>(blockSelector)
+        if (block) break
+      }
+    }
+    const parts: string[] = []
+    if (block) {
+      parts.push(textWithFormulas(block))
+    } else if (formulas[0]?.parentElement) {
+      const first = formulas[0]
+      const prev = first.previousElementSibling
+      const next = first.nextElementSibling
+      if (prev) parts.push(textWithFormulas(prev))
+      parts.push(textWithFormulas(first))
+      if (next) parts.push(textWithFormulas(next))
+    }
+    for (const formula of formulas) {
+      const tex = extractLatex(formula)
+      if (tex && !parts.some((part) => part.includes(tex))) {
+        parts.push(formulaText(tex, isDisplayFormula(formula)))
+      }
+    }
+    return normalizeText(parts.filter(Boolean).join(' ')).slice(0, 1200)
+  }
 
   class ExplainSelection extends HTMLElement {
     private btn!: HTMLButtonElement
     private pop!: HTMLElement
     private out!: HTMLElement
     private status!: HTMLElement
+    private retryBtn!: HTMLButtonElement
     private selection = ''
     private context = ''
     private controller: AbortController | null = null
+    private dragStart: { x: number; y: number; target: Element } | null = null
+    private lastDrag: DragInfo | null = null
+    private forcedFormula: Element | null = null
 
     connectedCallback() {
       if (this.dataset.ready === '1') return
@@ -158,14 +400,23 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.pop = this.querySelector<HTMLElement>('[data-explain-pop]')!
       this.out = this.querySelector<HTMLElement>('[data-explain-out]')!
       this.status = this.querySelector<HTMLElement>('[data-explain-status]')!
+      this.retryBtn = this.querySelector<HTMLButtonElement>('[data-explain-retry]')!
 
       document.addEventListener('selectionchange', () => this.onSelect())
+      document.addEventListener('pointerdown', (event) => this.onPointerDown(event), true)
+      document.addEventListener('pointerup', (event) => this.onPointerUp(event), true)
+      document.addEventListener('dblclick', (event) => this.onDoubleClick(event), true)
       this.btn.addEventListener('mousedown', (event) => event.preventDefault())
       this.btn.addEventListener('click', () => void this.explain())
+      this.retryBtn.addEventListener('click', () => void this.explain())
       this.querySelector<HTMLButtonElement>('[data-explain-close]')!.addEventListener('click', () => {
         this.close()
       })
       document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') {
+          this.forcedFormula = null
+          this.lastDrag = null
+        }
         if (event.key === 'Escape' && !this.pop.hidden) {
           this.close()
           this.btn.hidden = true
@@ -177,45 +428,129 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller?.abort()
       this.controller = null
       this.pop.hidden = true
+      this.retryBtn.hidden = true
+    }
+
+    private onPointerDown(event: PointerEvent) {
+      if (event.button !== 0) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('[data-ai-ui]')) return
+      this.forcedFormula = null
+      this.lastDrag = null
+      this.dragStart = null
+      this.btn.hidden = true
+      if (!target) return
+      const root = getArticleRoot()
+      if (!root || !root.contains(target)) return
+      this.dragStart = { x: event.clientX, y: event.clientY, target }
+    }
+
+    private onPointerUp(event: PointerEvent) {
+      const start = this.dragStart
+      this.dragStart = null
+      if (!start) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('[data-ai-ui]')) return
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
+      if (Math.hypot(dx, dy) < 3) return
+      this.lastDrag = {
+        x1: start.x,
+        y1: start.y,
+        x2: event.clientX,
+        y2: event.clientY,
+        startTarget: start.target,
+        endTarget: target,
+        moved: true
+      }
+      window.setTimeout(() => this.onSelect(), 0)
+    }
+
+    private onDoubleClick(event: MouseEvent) {
+      const target = event.target instanceof Element ? event.target : null
+      if (!target || target.closest('[data-ai-ui]')) return
+      const formula = target.closest(FORMULA_SELECTOR)
+      if (!formula) return
+      const root = getArticleRoot()
+      if (!root || !root.contains(formula)) return
+      event.preventDefault()
+      this.lastDrag = null
+      this.forcedFormula = formula
+      try {
+        document.getSelection()?.removeAllRanges()
+      } catch {}
+      window.setTimeout(() => this.onSelect(), 0)
     }
 
     private onSelect() {
-      const selection = document.getSelection()
-      const text = selection?.toString().trim() || ''
       const root = getArticleRoot()
-      if (
-        !selection ||
-        !text ||
-        text.length < 3 ||
-        text.length > 600 ||
-        !root ||
-        selection.rangeCount === 0 ||
-        !selection.anchorNode ||
-        !root.contains(selection.anchorNode)
-      ) {
+      if (!root) {
+        this.btn.hidden = true
+        return
+      }
+      if (this.forcedFormula && (!this.forcedFormula.isConnected || !root.contains(this.forcedFormula))) {
+        this.forcedFormula = null
+      }
+      const selection = document.getSelection()
+      const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+      const anchorNode = selection?.anchorNode || range?.startContainer || null
+      const validRoot = Boolean(
+        (range && root.contains(range.commonAncestorContainer)) ||
+          (anchorNode && root.contains(anchorNode))
+      )
+      if (!validRoot && !this.forcedFormula) {
         this.btn.hidden = true
         return
       }
       const anchorElement =
-        selection.anchorNode instanceof Element
-          ? selection.anchorNode
-          : selection.anchorNode.parentElement
-      if (!anchorElement || anchorElement.closest('[data-ai-ui]')) {
+        anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement || null
+      if (anchorElement?.closest('[data-ai-ui]') && !this.forcedFormula) {
         this.btn.hidden = true
         return
       }
-      const range = selection.getRangeAt(0)
-      const rect = range.getBoundingClientRect()
-      if (!rect || (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.left === 0)) {
+
+      const formulas: Element[] = []
+      const addFormula = (el: Element) => {
+        if (!formulas.includes(el)) formulas.push(el)
+      }
+      if (this.forcedFormula) addFormula(this.forcedFormula)
+      if (range && !range.collapsed && validRoot) {
+        for (const el of outermostFormulas(root)) {
+          try {
+            if (range.intersectsNode(el)) addFormula(el)
+          } catch {}
+        }
+      }
+      const nativeText = normalizeText(range ? range.toString() : '')
+      if (
+        !formulas.length &&
+        this.lastDrag?.moved &&
+        (!range || range.collapsed || !nativeText)
+      ) {
+        for (const el of findDragFormulas(root, this.lastDrag)) addFormula(el)
+      }
+
+      const text = selectedTextFromRange(range, formulas)
+      if (!text) {
+        this.btn.hidden = true
+        return
+      }
+      const hasFormula =
+        formulas.length > 0 ||
+        /\$[^$]+\$/.test(text) ||
+        /\\[\(\[][\s\S]*\\[\)\]]/.test(text)
+      const minLength = hasFormula ? 1 : 3
+      if (text.length < minLength || text.length > MAX_SELECTION_CHARS) {
+        this.btn.hidden = true
+        return
+      }
+      const rect = unionSelectionRect(range, formulas)
+      if (!rect) {
         this.btn.hidden = true
         return
       }
       this.selection = text
-      this.context =
-        anchorElement.closest('p, li, h2, h3, h4, blockquote, td, th, figcaption')?.textContent?.slice(
-          0,
-          1200
-        ) || ''
+      this.context = buildContext(anchorNode, formulas)
       const left = Math.max(
         12,
         Math.min(rect.left + window.scrollX, window.scrollX + window.innerWidth - 110)
@@ -227,6 +562,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
     private async explain() {
       this.btn.hidden = true
+      this.retryBtn.hidden = true
+      if (!this.selection) return
       const left = parseFloat(this.btn.style.left) || 12
       const top = parseFloat(this.btn.style.top) || 12
       const popWidth = Math.min(420, window.innerWidth - 24)
@@ -242,29 +579,37 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller = controller
       const maxTokens =
         Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.explainSelection
-      const key = cacheKey('explain-selection', 2, { maxTokens }, [this.selection, this.context])
+      const key = cacheKey('explain-selection', 3, { maxTokens }, [this.selection, this.context])
+      const hasFormula = /\$[^$]+\$/.test(this.selection)
+      const prompt = hasFormula
+        ? `请解释这篇博文中选中的数学公式（$ 或 $$ 内为 LaTeX）：它表示什么、在本文中为什么重要。用两三句中文纯文本回答，只依据上下文，不要编造。选中内容："${this.selection}"`
+        : `请解释这篇博文中选中的段落：它是什么意思、在本文中为什么重要。用两三句中文纯文本回答，只依据上下文，不要编造。选中内容："${this.selection}"`
       try {
         const result = await cached(key, async () => {
-          const text = await ask(
-            `请解释这篇博文中选中的段落：它是什么意思、在本文中为什么重要。用两三句中文纯文本回答，只依据上下文，不要编造。选中内容："${this.selection}"`,
-            '上下文段落：\n' + this.context,
-            {
-              endpoint: this.dataset.endpoint || undefined,
-              maxTokens,
-              signal: controller.signal,
-              stream: (delta: string) => {
-                if (this.controller !== controller) return
-                this.status.textContent = ''
-                this.out.textContent += delta
-              }
+          const text = await ask(prompt, '上下文段落：\n' + this.context, {
+            endpoint: this.dataset.endpoint || undefined,
+            maxTokens,
+            signal: controller.signal,
+            stream: (delta: string) => {
+              if (this.controller !== controller) return
+              this.status.textContent = ''
+              this.out.textContent += delta
+            },
+            onRetry: (info: RetryInfo) => {
+              if (this.controller !== controller) return
+              this.out.textContent = ''
+              this.status.classList.remove('is-error')
+              this.status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
             }
-          )
+          })
           if (typeof text !== 'string' || !text.trim()) throw new AiError('empty_response')
           return text
         })
         if (this.controller !== controller) return
         this.out.textContent = result
         this.status.textContent = ''
+        this.status.classList.remove('is-error')
+        this.retryBtn.hidden = true
       } catch (error) {
         if (this.controller !== controller) return
         if (error && typeof error === 'object' && (error as { code?: string }).code === 'aborted') {
@@ -272,6 +617,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
         }
         this.status.textContent = errorText(error)
         this.status.classList.add('is-error')
+        this.retryBtn.hidden = false
       } finally {
         if (this.controller === controller) this.controller = null
       }

@@ -7,7 +7,7 @@
 # when absent, the Worker falls back to global fetch (mock and public providers keep working).
 AI_MOCK=1
 # ALLOWED_ORIGINS=http://localhost:4321,http://127.0.0.1:4321
-# UPSTREAM_TIMEOUT_MS=45000
+# UPSTREAM_TIMEOUT_MS=120000
 # OPENAI_AUTH_MODE=bearer
 
 # Live upstream example A — OpenRouter free models:

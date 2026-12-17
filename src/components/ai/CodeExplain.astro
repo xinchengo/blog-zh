@@ -110,6 +110,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     errorText,
     getArticleRoot
   } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   class CodeExplain extends HTMLElement {
@@ -119,7 +120,6 @@ const aiConfig = defineAiConfig(Astro.props.config)
       if (this.dataset.ready === '1') return
       this.dataset.ready = '1'
       this.setup()
-      document.addEventListener('ai:content-restored', () => this.setup())
     }
 
     private setup() {
@@ -147,7 +147,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       ).trim()
 
       const wrap = document.createElement('div')
-      wrap.className = 'pai-code-wrap no-translate'
+      wrap.className = 'pai-code-wrap'
       wrap.setAttribute('data-ai-ui', '')
       const tools = document.createElement('div')
       tools.className = 'pai-code-tools'
@@ -212,6 +212,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
               stream: (delta: string) => {
                 if (controller.signal.aborted) return
                 out.textContent += delta
+              },
+              onRetry: (info: RetryInfo) => {
+                if (controller.signal.aborted) return
+                out.textContent = ''
+                status.classList.remove('is-error')
+                status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
               }
             })
             if (typeof text !== 'string' || !text.trim()) throw new AiError('empty_response')
@@ -219,6 +225,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
           })
           if (controller.signal.aborted) return
           out.textContent = result
+          status.textContent = ''
+          status.classList.remove('is-error')
           button.textContent = '收起'
           button.setAttribute('aria-expanded', 'true')
         } catch (error) {

@@ -181,6 +181,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
 <script>
   import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const PROMPT =
@@ -222,13 +223,17 @@ const aiConfig = defineAiConfig(Astro.props.config)
       button.addEventListener('click', async () => {
         if (button.disabled) return
         button.disabled = true
+        button.textContent = '出题中…'
         status.classList.remove('is-error')
         status.textContent = '正在出题…'
+        list.replaceChildren()
+        list.hidden = true
         const text = getArticleText(getArticleRoot(), 30000)
         if (!text) {
           status.textContent = '没有找到文章正文。'
           status.classList.add('is-error')
           button.disabled = false
+          button.textContent = '重试'
           return
         }
         const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.quiz
@@ -238,7 +243,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
             const res = await ask(PROMPT, text, {
               endpoint: this.dataset.endpoint || undefined,
               json: true,
-              maxTokens
+              maxTokens,
+              onRetry: (info: RetryInfo) => {
+                status.classList.remove('is-error')
+                status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
+              }
             })
             const normalized = normalizeQuestions(res?.questions)
             if (!normalized.length) throw new AiError('bad_json')
@@ -289,6 +298,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           status.textContent = errorText(error)
           status.classList.add('is-error')
           button.disabled = false
+          button.textContent = '重试'
         }
       })
     }

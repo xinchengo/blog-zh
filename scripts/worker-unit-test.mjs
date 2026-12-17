@@ -966,17 +966,24 @@ function timeoutRace(promise, ms, label) {
   assert.equal((await tooLongInput.json()).error.code, 'payload_too_large')
 
   const declaredTooLarge = await worker.fetch(
-    rawRequest('{}', { 'Content-Length': '100000' }),
+    rawRequest('{}', { 'Content-Length': '600000' }),
     env
   )
   assert.equal(declaredTooLarge.status, 413)
   assert.equal((await declaredTooLarge.json()).error.code, 'payload_too_large')
 
+  const multibyteWithinLimit = await worker.fetch(
+    chatRequest({ prompt: 'hi', input: '中'.repeat(40000) }),
+    env
+  )
+  assert.equal(multibyteWithinLimit.status, 200)
+  await multibyteWithinLimit.text()
+
   let chunkCancelled = false
   const chunked = new ReadableStream({
     start(controller) {
       controller.enqueue(encoder.encode('{"prompt":"'))
-      controller.enqueue(new Uint8Array(100000).fill(97))
+      controller.enqueue(new Uint8Array(600000).fill(97))
     },
     cancel() {
       chunkCancelled = true
@@ -1364,3 +1371,99 @@ function timeoutRace(promise, ms, label) {
   assert.deepEqual((await mockHealth.json()).models, ['mock'])
   console.log('PASS model allowlist, fallback to default, SSE meta model, and health.models')
 }
+
+{
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      calls.push(body)
+      if (body.stream) {
+        return makeSseResponse(async (send) => {
+          send(sseBlock({ error: null, choices: [{ delta: { content: '流' } }] }))
+          send(
+            sseBlock({
+              error: null,
+              choices: [{ delta: { content: '式' }, finish_reason: 'stop' }]
+            })
+          )
+          send(sseBlock('[DONE]'))
+        }, init.signal)
+      }
+      return new Response(
+        JSON.stringify({ error: null, choices: [{ message: { content: '普通' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const response = await worker.fetch(chatRequest({ prompt: 'hi' }), liveEnv)
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).text, '普通')
+
+      const streamed = await worker.fetch(chatRequest({ prompt: 'hi', stream: true }), liveEnv)
+      const events = await readEvents(streamed)
+      assert.equal(events.at(-2).type, 'done')
+      assert.equal(events.at(-2).text, '流式')
+      assert.ok(!events.some((event) => event.type === 'error'))
+    }
+  )
+  assert.equal(calls.length, 2)
+  console.log('PASS upstream error:null is ignored for JSON and SSE responses')
+}
+
+{
+  const controllers = {}
+  const upstreamText = { a: '汉字🚀', b: '数学🙂' }
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      const prompt = body.messages.at(-1).content
+      const stream = new ReadableStream({
+        start(controller) {
+          controllers[prompt] = controller
+        }
+      })
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+      })
+    },
+    async () => {
+      const responses = await Promise.all([
+        worker.fetch(chatRequest({ prompt: 'a', stream: true }), liveEnv),
+        worker.fetch(chatRequest({ prompt: 'b', stream: true }), liveEnv)
+      ])
+      assert.ok(controllers.a)
+      assert.ok(controllers.b)
+      const payloadFor = (text) =>
+        encoder.encode(
+          sseBlock({ choices: [{ delta: { content: text } }] }) +
+            sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) +
+            sseBlock('[DONE]')
+        )
+      const a = payloadFor(upstreamText.a)
+      const b = payloadFor(upstreamText.b)
+      const split = (bytes) => bytes.findIndex((byte) => byte >= 0x80) + 1
+      const aSplit = split(a)
+      const bSplit = split(b)
+      controllers.a.enqueue(a.slice(0, aSplit))
+      controllers.b.enqueue(b.slice(0, bSplit))
+      await sleep(5)
+      controllers.a.enqueue(a.slice(aSplit))
+      controllers.b.enqueue(b.slice(bSplit))
+      controllers.a.close()
+      controllers.b.close()
+
+      const eventsA = await readEvents(responses[0])
+      const eventsB = await readEvents(responses[1])
+      assert.equal(eventsA.at(-2).type, 'done')
+      assert.equal(eventsA.at(-2).text, upstreamText.a)
+      assert.equal(eventsB.at(-2).type, 'done')
+      assert.equal(eventsB.at(-2).text, upstreamText.b)
+      assert.ok(!eventsA.some((event) => event.type === 'error'))
+      assert.ok(!eventsB.some((event) => event.type === 'error'))
+    }
+  )
+  console.log('PASS concurrent SSE streams use isolated UTF-8 decoders across split chunks')
+}
+

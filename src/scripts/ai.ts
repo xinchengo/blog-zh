@@ -8,6 +8,13 @@ export type ChatRole = 'user' | 'assistant'
 export type HistoryItem = { role: ChatRole; content: string }
 export type AiMeta = { mode?: string; model?: string; mock?: boolean }
 
+export type RetryInfo = {
+  attempt: number
+  maxAttempts: number
+  delayMs: number
+  error: unknown
+}
+
 export type AskOptions = {
   stream?: (delta: string) => void
   json?: boolean
@@ -18,16 +25,9 @@ export type AskOptions = {
   signal?: AbortSignal
   onMeta?: (meta: AiMeta) => void
   endpoint?: string
-}
-
-export type RewriteOptions = {
-  endpoint?: string
-  maxTokens?: number
-  batchChars?: number
-  concurrency?: number
-  model?: string
-  signal?: AbortSignal
-  onMeta?: (meta: AiMeta) => void
+  retries?: number
+  retryDelayMs?: number
+  onRetry?: (info: RetryInfo) => void
 }
 
 type ApiErrorBody = { error?: { code?: string; message?: string } }
@@ -118,7 +118,75 @@ export function parseJsonLoose(text: string): unknown {
   return JSON.parse(candidate)
 }
 
+const DEFAULT_RETRIES = 2
+const DEFAULT_RETRY_DELAY_MS = 600
+const MAX_RETRY_DELAY_MS = 5000
+const RETRYABLE_CODES = new Set([
+  'network',
+  'upstream_unreachable',
+  'upstream_error',
+  'upstream_timeout',
+  'stream_interrupted',
+  'stream_error',
+  'empty_response',
+  'bad_json',
+  'upstream_truncated'
+])
+
+function isRetryableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  return RETRYABLE_CODES.has(String((error as { code?: unknown }).code || ''))
+}
+
+function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new AiError('aborted'))
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const timer = setTimeout(() => {
+      cleanup()
+      resolve()
+    }, delayMs)
+    const onAbort = () => {
+      cleanup()
+      reject(new AiError('aborted'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 export async function ask(prompt: string, input?: unknown, options: AskOptions = {}): Promise<any> {
+  const retriesValue = options.retries
+  const retries =
+    typeof retriesValue === 'number' && Number.isFinite(retriesValue)
+      ? Math.max(0, Math.floor(retriesValue))
+      : DEFAULT_RETRIES
+  const baseDelay =
+    typeof options.retryDelayMs === 'number' &&
+    Number.isFinite(options.retryDelayMs) &&
+    options.retryDelayMs >= 0
+      ? options.retryDelayMs
+      : DEFAULT_RETRY_DELAY_MS
+  const maxAttempts = retries + 1
+  let attempt = 1
+  for (;;) {
+    if (options.signal?.aborted) throw new AiError('aborted')
+    try {
+      return await askOnce(prompt, input, options)
+    } catch (error) {
+      if (options.signal?.aborted) throw new AiError('aborted')
+      if (!isRetryableError(error) || attempt >= maxAttempts) throw error
+      const delayMs = Math.min(MAX_RETRY_DELAY_MS, baseDelay * 2 ** (attempt - 1))
+      options.onRetry?.({ attempt: attempt + 1, maxAttempts, delayMs, error })
+      await waitForRetry(delayMs, options.signal)
+      attempt += 1
+    }
+  }
+}
+
+async function askOnce(prompt: string, input?: unknown, options: AskOptions = {}): Promise<any> {
   // Stream JSON requests too so long reasoning responses do not hit the non-stream timeout.
   const wantsStream = typeof options.stream === 'function' || Boolean(options.json)
   const endpoint = options.endpoint || defaultAiConfig.endpoint
@@ -154,7 +222,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
     throw new AiError(apiError?.code || codeFromStatus(response.status), apiError?.message)
   }
 
-  const contentType = response.headers.get('content-type') || ''
+  const contentType = (response.headers.get('content-type') || '').toLowerCase()
   if (!wantsStream || !contentType.includes('text/event-stream') || !response.body) {
     const data = (await readJsonBody(response)) as JsonResponseBody | null
     if (options.signal?.aborted) throw new AiError('aborted')
@@ -445,7 +513,7 @@ function pruneCache(storage: Storage, now: number): void {
   } catch {}
 }
 
-export function cached<T>(
+export async function cached<T>(
   key: string,
   make: () => Promise<T>,
   options: CacheOptions<T> = {}
@@ -475,7 +543,7 @@ export function cached<T>(
           entry.v !== undefined &&
           entry.v !== null
         ) {
-          return Promise.resolve(entry.v)
+          return entry.v
         }
         try {
           storage.removeItem(storageKey)
@@ -483,21 +551,20 @@ export function cached<T>(
       }
     } catch {}
   }
-  return make().then((value) => {
-    if (storage && value !== undefined && value !== null) {
-      try {
-        if (!options.shouldCache || options.shouldCache(value)) {
-          const stamp = Date.now()
-          storage.setItem(
-            storageKey,
-            JSON.stringify({ t: stamp, e: stamp + ttl, v: value } satisfies CacheEnvelope<T>)
-          )
-          pruneCache(storage, stamp)
-        }
-      } catch {}
-    }
-    return value
-  })
+  const value = await make()
+  if (storage && value !== undefined && value !== null) {
+    try {
+      if (!options.shouldCache || options.shouldCache(value)) {
+        const stamp = Date.now()
+        storage.setItem(
+          storageKey,
+          JSON.stringify({ t: stamp, e: stamp + ttl, v: value } satisfies CacheEnvelope<T>)
+        )
+        pruneCache(storage, stamp)
+      }
+    } catch {}
+  }
+  return value
 }
 
 export function hashText(text: string): string {
@@ -507,76 +574,6 @@ export function hashText(text: string): string {
     hash = Math.imul(hash, 16777619)
   }
   return (hash >>> 0).toString(36)
-}
-
-const BLOCKED_TAGS = new Set([
-  'script',
-  'iframe',
-  'object',
-  'embed',
-  'link',
-  'meta',
-  'base',
-  'form',
-  'input',
-  'button',
-  'textarea',
-  'select',
-  'style',
-  'template',
-  'noscript'
-])
-
-const UNSAFE_URL = /^\s*(?:javascript|data|vbscript):/i
-
-export function sanitizeHtml(html: string): string {
-  if (typeof document === 'undefined') {
-    return String(html)
-      .replace(
-        /<(script|iframe|object|embed|link|meta|base|form|input|button|textarea|select|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi,
-        ''
-      )
-      .replace(
-        /<(script|iframe|object|embed|link|meta|base|form|input|button|textarea|select|style|template|noscript)\b[^>]*\/?>/gi,
-        ''
-      )
-      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(
-        /\s(?:href|src|xlink:href|action|formaction)\s*=\s*(?:"\s*(?:javascript|data|vbscript):[^"]*"|'\s*(?:javascript|data|vbscript):[^']*'|(?:javascript|data|vbscript):[^\s>]*)/gi,
-        ''
-      )
-  }
-  const template = document.createElement('template')
-  template.innerHTML = String(html)
-  const clean = (parent: ParentNode) => {
-    for (const el of [...parent.querySelectorAll('*')]) {
-      if (BLOCKED_TAGS.has(el.tagName.toLowerCase())) {
-        el.remove()
-        continue
-      }
-      for (const attr of [...el.attributes]) {
-        const name = attr.name.toLowerCase()
-        const value = attr.value
-        if (name.startsWith('on') || name === 'srcdoc') {
-          el.removeAttribute(attr.name)
-          continue
-        }
-        if (name === 'style' && /expression\s*\(|javascript:|url\s*\(/i.test(value)) {
-          el.removeAttribute(attr.name)
-          continue
-        }
-        if (
-          (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') &&
-          UNSAFE_URL.test(value)
-        ) {
-          el.removeAttribute(attr.name)
-        }
-      }
-      clean(el)
-    }
-  }
-  clean(template.content)
-  return template.innerHTML
 }
 
 export function getArticleRoot(): HTMLElement | null {
@@ -590,7 +587,7 @@ export function getArticleRoot(): HTMLElement | null {
 export function getArticleText(root: HTMLElement | null = getArticleRoot(), maxChars = 30000): string {
   if (!root) return ''
   try {
-    const html = root.dataset.original || root.innerHTML
+    const html = root.innerHTML
     const holder = document.createElement('div')
     holder.style.position = 'absolute'
     holder.style.left = '-9999px'
@@ -606,327 +603,6 @@ export function getArticleText(root: HTMLElement | null = getArticleRoot(), maxC
   } catch {
     return (root.textContent || '').trim().slice(0, maxChars)
   }
-}
-
-// Block elements of an article that carry prose. Code and its wrappers are left alone.
-export function proseBlocks(root: HTMLElement): HTMLElement[] {
-  const out: HTMLElement[] = []
-  for (const el of root.querySelectorAll<HTMLElement>(
-    'p, h2, h3, h4, li, blockquote > p, td, th, figcaption'
-  )) {
-    if (el.closest('pre, code, .no-translate, [data-ai-ui]')) continue
-    if (el.matches('li') && el.querySelector('p, li')) continue
-    if (el.querySelector('pre, [data-ai-ui]')) continue
-    if (el.matches('blockquote > p') && out.includes(el)) continue
-    if (!el.textContent || !el.textContent.trim()) continue
-    out.push(el)
-  }
-  return out
-}
-
-const REWRITE_SUFFIX =
-  ' You receive JSON {"blocks": [html, ...]}. Return JSON {"blocks": [...]} with exactly the same number of items in the same order. Keep every HTML tag, attribute, link and inline <code> exactly as given; change only the human-readable text. Do not add or remove items.'
-
-const blockSnapshots = new WeakMap<HTMLElement, Array<{ element: HTMLElement; html: string }>>()
-const MIN_BATCH_CHARS = 500
-const MAX_BATCH_CHARS = 20000
-const MAX_BLOCKS_PER_BATCH = 60
-const MIN_TRANSLATE_CONCURRENCY = 1
-const MAX_TRANSLATE_CONCURRENCY = 4
-const REWRITE_CACHE_VERSION = 3
-const MAX_TRANSIENT_ATTEMPTS = 3
-const TRANSIENT_RETRY_DELAY_MS = 500
-const RETRYABLE_REWRITE_CODES = new Set([
-  'bad_json',
-  'empty_response',
-  'upstream_truncated',
-  'upstream_timeout',
-  'stream_interrupted',
-  'payload_too_large'
-])
-const TRANSIENT_REWRITE_CODES = new Set(['upstream_unreachable', 'upstream_error'])
-const OPAQUE_PAIRED_RE = /<(svg|math|video|audio|canvas)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
-const OPAQUE_SINGLE_RE = /<(?:svg|math|img|video|audio|canvas)\b[^>]*\/?>/gi
-
-function maskOpaqueHtml(html: string): { html: string; slots: string[] } {
-  const slots: string[] = []
-  const keep = (match: string) => {
-    const index = slots.length
-    slots.push(match)
-    return `<span data-pai-keep="${index}"></span>`
-  }
-  let masked = html.replace(OPAQUE_PAIRED_RE, keep)
-  masked = masked.replace(OPAQUE_SINGLE_RE, keep)
-  return { html: masked, slots }
-}
-
-function unmaskOpaqueHtml(html: string, slots: string[]): string | null {
-  let restored = html
-  for (let index = 0; index < slots.length; index += 1) {
-    const pattern = new RegExp(
-      `<span\\b[^>]*\\bdata-pai-keep\\s*=\\s*["']?${index}["']?[^>]*>(?:\\s*</span>)?`,
-      'i'
-    )
-    if (!pattern.test(restored)) return null
-    restored = restored.replace(pattern, () => slots[index])
-  }
-  return restored
-}
-
-function isRetryableRewriteError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false
-  const code = String((error as { code?: unknown }).code || '')
-  return RETRYABLE_REWRITE_CODES.has(code)
-}
-
-function rewriteErrorCode(error: unknown): string {
-  if (!error || typeof error !== 'object') return ''
-  return String((error as { code?: unknown }).code || '')
-}
-
-function batchCharsLimit(value: unknown): number {
-  const fallback = defaultAiConfig.translateBatchChars
-  const parsed = Number(value ?? fallback)
-  const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
-  const safe = Number.isFinite(base) && base > 0 ? base : 12000
-  return Math.min(MAX_BATCH_CHARS, Math.max(MIN_BATCH_CHARS, Math.round(safe)))
-}
-
-function concurrencyLimit(value: unknown): number {
-  const fallback = defaultAiConfig.translateConcurrency
-  const parsed = Number(value ?? fallback)
-  const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
-  const safe = Number.isFinite(base) && base > 0 ? base : 2
-  return Math.min(
-    MAX_TRANSLATE_CONCURRENCY,
-    Math.max(MIN_TRANSLATE_CONCURRENCY, Math.round(safe))
-  )
-}
-
-function restoreHeadingAnchor(block: HTMLElement, anchorHtml: string, id: string): void {
-  if (typeof document === 'undefined') return
-  if (anchorHtml) {
-    const template = document.createElement('template')
-    template.innerHTML = sanitizeHtml(anchorHtml)
-    const anchor = template.content.firstElementChild
-    if (anchor) {
-      block.appendChild(anchor)
-      return
-    }
-  }
-  const anchor = document.createElement('a')
-  anchor.className = 'anchor'
-  anchor.href = `#${id}`
-  anchor.textContent = '#'
-  block.appendChild(anchor)
-}
-
-export function refreshToc(): void {
-  if (typeof document === 'undefined') return
-  const toc = document.querySelector<
-    HTMLElement & {
-      headings?: HTMLElement[]
-      headingProgress?: Record<string, unknown>
-      updatePositionAndStyle?: () => void
-    }
-  >('toc-heading')
-  if (!toc) return
-  const headings = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      'article h1, article h2, article h3, article h4, article h5, article h6'
-    )
-  )
-  if (Array.isArray(toc.headings)) toc.headings = headings
-  if (toc.headingProgress && typeof toc.headingProgress === 'object') {
-    const ids = new Set(headings.map((heading) => heading.id))
-    for (const key of Object.keys(toc.headingProgress)) {
-      if (!ids.has(key)) delete toc.headingProgress[key]
-    }
-  }
-  try {
-    toc.updatePositionAndStyle?.()
-  } catch {}
-}
-
-function scheduleTocRefresh(): void {
-  refreshToc()
-  if (typeof requestAnimationFrame === 'function') {
-    try {
-      requestAnimationFrame(() => refreshToc())
-    } catch {}
-  }
-}
-
-// Rewrites every prose block in place (translation or plain-English), in batches, keeping inline tags.
-export async function rewriteBlocks(
-  root: HTMLElement,
-  instruction: string,
-  onProgress?: (done: number, total: number) => void,
-  options: RewriteOptions = {}
-): Promise<void> {
-  const blocks = proseBlocks(root).filter((block) => /\p{L}/u.test(block.textContent || ''))
-  if (!root.dataset.original) root.dataset.original = root.innerHTML
-  if (!blocks.length) return
-  if (!blockSnapshots.has(root)) {
-    blockSnapshots.set(
-      root,
-      blocks.map((element) => ({ element, html: element.innerHTML }))
-    )
-  }
-  const limit = batchCharsLimit(options.batchChars)
-  const payloads = blocks.map((block) => {
-    const masked = maskOpaqueHtml(block.innerHTML)
-    return { block, html: masked.html, slots: masked.slots }
-  })
-  const batches: Array<typeof payloads> = []
-  let cur: typeof payloads = []
-  let size = 0
-  for (const item of payloads) {
-    const len = item.html.length
-    if (cur.length && (cur.length >= MAX_BLOCKS_PER_BATCH || size + len > limit)) {
-      batches.push(cur)
-      cur = []
-      size = 0
-    }
-    cur.push(item)
-    size += len
-  }
-  if (cur.length) batches.push(cur)
-  const maxTokens = options.maxTokens ?? defaultAiConfig.maxTokens.translate
-  const concurrency = concurrencyLimit(options.concurrency)
-  let done = 0
-  const total = payloads.length
-
-  const applyResult = (items: typeof payloads, out: string[]) => {
-    items.forEach((item, index) => {
-      const block = item.block
-      const isHeading = block.matches('h1, h2, h3, h4, h5, h6')
-      const headingId = isHeading ? block.id : ''
-      const anchorHtml = headingId ? block.querySelector('a.anchor')?.outerHTML || '' : ''
-      const restored = unmaskOpaqueHtml(sanitizeHtml(String(out[index])), item.slots)
-      if (restored !== null) {
-        block.innerHTML = restored
-        if (headingId) {
-          block.querySelectorAll('a.anchor').forEach((anchor) => anchor.remove())
-          if (anchorHtml) restoreHeadingAnchor(block, anchorHtml, headingId)
-        }
-      }
-      done += 1
-    })
-    onProgress?.(done, total)
-  }
-
-  const processBatch = async (
-    items: typeof payloads,
-    attempt = 1,
-    signal?: AbortSignal
-  ): Promise<void> => {
-    if (signal?.aborted) throw new AiError('aborted')
-    const payloadHtml = items.map((item) => item.html)
-    const key = cacheKey(
-      'rewrite',
-      REWRITE_CACHE_VERSION,
-      { maxTokens, instruction },
-      payloadHtml,
-      options.model
-    )
-    try {
-      const out = await cached(
-        key,
-        async () => {
-          const res = await ask(instruction + REWRITE_SUFFIX, { blocks: payloadHtml }, {
-            json: true,
-            maxTokens,
-            model: options.model,
-            endpoint: options.endpoint,
-            signal,
-            onMeta: options.onMeta
-          })
-          const list: unknown = res?.blocks
-          if (
-            !Array.isArray(list) ||
-            list.length !== items.length ||
-            !list.every((item: unknown) => typeof item === 'string')
-          ) {
-            throw new AiError('bad_json')
-          }
-          return list as string[]
-        },
-        { shouldCache: (value) => value.length === items.length }
-      )
-      if (signal?.aborted) throw new AiError('aborted')
-      applyResult(items, out)
-    } catch (error) {
-      if (signal?.aborted) throw error
-      if (
-        TRANSIENT_REWRITE_CODES.has(rewriteErrorCode(error)) &&
-        attempt < MAX_TRANSIENT_ATTEMPTS
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS))
-        if (signal?.aborted) throw new AiError('aborted')
-        return processBatch(items, attempt + 1, signal)
-      }
-      if (items.length > 1 && isRetryableRewriteError(error)) {
-        const mid = Math.ceil(items.length / 2)
-        await processBatch(items.slice(0, mid), 1, signal)
-        if (!signal?.aborted) await processBatch(items.slice(mid), 1, signal)
-        return
-      }
-      throw error
-    }
-  }
-
-  const controller = new AbortController()
-  const externalSignal = options.signal
-  const forwardAbort = () => controller.abort()
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort()
-    else externalSignal.addEventListener('abort', forwardAbort, { once: true })
-  }
-  let firstError: unknown = null
-  let nextBatch = 0
-  const workerCount = Math.min(concurrency, batches.length)
-  const runWorker = async (): Promise<void> => {
-    while (!controller.signal.aborted) {
-      const batch = batches[nextBatch]
-      nextBatch += 1
-      if (!batch) return
-      try {
-        await processBatch(batch, 1, controller.signal)
-      } catch (error) {
-        if (!firstError) {
-          firstError = externalSignal?.aborted ? new AiError('aborted') : error
-        }
-        controller.abort()
-        return
-      }
-    }
-  }
-
-  try {
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-    if (externalSignal?.aborted) throw new AiError('aborted')
-    if (firstError) throw firstError
-  } finally {
-    externalSignal?.removeEventListener('abort', forwardAbort)
-  }
-  root.dispatchEvent(new CustomEvent('ai:content-updated', { bubbles: true }))
-  scheduleTocRefresh()
-}
-
-export function restoreBlocks(root: HTMLElement): void {
-  const snapshot = blockSnapshots.get(root)
-  if (!snapshot && !root.dataset.original && !root.dataset.rewritten) return
-  if (snapshot) {
-    blockSnapshots.delete(root)
-    for (const item of snapshot) item.element.innerHTML = item.html
-  } else if (root.dataset.original) {
-    root.innerHTML = root.dataset.original
-  }
-  delete root.dataset.original
-  delete root.dataset.rewritten
-  root.dispatchEvent(new CustomEvent('ai:content-restored', { bubbles: true }))
-  scheduleTocRefresh()
 }
 
 export async function copyText(text: string, button?: HTMLElement): Promise<boolean> {
@@ -946,7 +622,9 @@ export async function copyText(text: string, button?: HTMLElement): Promise<bool
       area.style.opacity = '0'
       document.body.appendChild(area)
       area.select()
-      ok = document.execCommand('copy')
+      const execCommand = (document as unknown as { execCommand?: (commandId: string) => boolean })
+        .execCommand
+      ok = Boolean(execCommand?.call(document, 'copy'))
       area.remove()
     } catch {
       ok = false

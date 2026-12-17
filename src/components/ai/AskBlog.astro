@@ -52,17 +52,20 @@ const modelChoices = aiModelChoices(aiConfig)
       <div class='ask-body' data-body>
         <p class='ask-hint' id='ask-dialog-hint'>只根据本站文章回答，并给出参考来源。</p>
         {modelChoices.length > 0 && (
-          <label class='ask-model'>
-            <span>模型</span>
-            <select data-model aria-label='选择 AI 模型'>
-              <option value=''>
-                {aiConfig.defaultModel ? `站点默认（${aiConfig.defaultModel}）` : '站点默认'}
-              </option>
-              {modelChoices.map((model) => (
-                <option value={model.id}>{model.label}</option>
-              ))}
-            </select>
-          </label>
+          <div class='ask-model-wrap'>
+            <label class='ask-model'>
+              <span>模型</span>
+              <select data-model aria-label='选择 AI 模型' aria-describedby='ask-model-tip'>
+                <option value=''>
+                  {aiConfig.defaultModel ? `站点默认（${aiConfig.defaultModel}）` : '站点默认'}
+                </option>
+                {modelChoices.map((model) => (
+                  <option value={model.id}>{model.label}</option>
+                ))}
+              </select>
+            </label>
+            <span class='ask-tip' id='ask-model-tip' role='tooltip'>此设置全局生效</span>
+          </div>
         )}
         <form class='ask-form' data-form>
           <input
@@ -285,14 +288,48 @@ const modelChoices = aiModelChoices(aiConfig)
     font-size: 0.76rem;
     line-height: 1.5;
   }
+  .ask-model-wrap {
+    position: relative;
+    display: inline-flex;
+    margin: 0 0 0.65rem;
+  }
   .ask-model {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    margin: 0 0 0.65rem;
+    margin: 0;
     color: hsl(var(--muted-foreground) / 1);
     font-size: 0.74rem;
     line-height: 1.3;
+  }
+  .ask-tip {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    z-index: 50;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 0.45rem;
+    background: hsl(var(--foreground) / 1);
+    color: hsl(var(--background) / 1);
+    font-size: 0.7rem;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-0.2rem);
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease,
+      visibility 0.16s;
+  }
+  .ask-model-wrap:hover .ask-tip,
+  .ask-model-wrap:focus-within .ask-tip {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
   }
   .ask-model select {
     max-width: 13rem;
@@ -508,7 +545,8 @@ const modelChoices = aiModelChoices(aiConfig)
     .ask-fab,
     .ask-close,
     .ask-submit,
-    .ask-src-link {
+    .ask-src-link,
+    .ask-tip {
       transition: none;
     }
     .ask-fab:hover {
@@ -519,7 +557,7 @@ const modelChoices = aiModelChoices(aiConfig)
 
 <script>
   import { ask, bindModelSelect, errorText } from '../../scripts/ai'
-  import type { AiMeta, HistoryItem } from '../../scripts/ai'
+  import type { AiMeta, HistoryItem, RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const EN_STOP = new Set(
@@ -1034,6 +1072,13 @@ const modelChoices = aiModelChoices(aiConfig)
           onMeta: (meta: AiMeta) => {
             if (runId !== this.seq) return
             this.setMeta(meta)
+          },
+          onRetry: (info: RetryInfo) => {
+            if (runId !== this.seq) return
+            bubble.textContent = ''
+            firstDelta = true
+            this.status.classList.remove('is-error')
+            this.setStatus(`请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`)
           }
         })
         if (runId !== this.seq) return

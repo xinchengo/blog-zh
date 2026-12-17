@@ -24,7 +24,7 @@ interface Env {
 type Role = 'user' | 'assistant'
 type HistoryItem = { role: Role; content: string }
 
-const MAX_BODY_BYTES = 96 * 1024
+const MAX_BODY_BYTES = 512 * 1024
 const MAX_PROMPT_CHARS = 2000
 const MAX_INPUT_CHARS = 48000
 const MAX_SYSTEM_CHARS = 4000
@@ -33,7 +33,7 @@ const MAX_HISTORY_CONTENT = 4000
 const MIN_MAX_TOKENS = 64
 const MAX_MAX_TOKENS = 16384
 const DEFAULT_MAX_TOKENS = 400
-const DEFAULT_UPSTREAM_TIMEOUT_MS = 45000
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 120000
 const MIN_UPSTREAM_TIMEOUT_MS = 50
 const MAX_UPSTREAM_TIMEOUT_MS = 300000
 const MAX_UPSTREAM_ERROR_BYTES = 16384
@@ -41,7 +41,6 @@ const MOCK_CHUNK_SIZE = 4
 const MOCK_CHUNK_DELAY_MS = 14
 
 const encoder = new TextEncoder()
-const decoder = new TextDecoder()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -155,8 +154,11 @@ function isTruncatedFinishReason(value: unknown): boolean {
 
 function extractUpstreamError(payload: unknown): unknown {
   if (!isRecord(payload)) return undefined
-  if (payload.error !== undefined) return payload.error
-  if (Array.isArray(payload.errors) && payload.errors.length) return payload.errors[0]
+  if (payload.error !== undefined && payload.error !== null) return payload.error
+  if (Array.isArray(payload.errors)) {
+    const first = payload.errors.find((item) => item !== undefined && item !== null)
+    if (first !== undefined) return first
+  }
   if (payload.success === false) return payload
   return undefined
 }
@@ -257,7 +259,7 @@ async function readUpstreamErrorDetail(response: Response): Promise<unknown> {
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(decoder.decode(merged))
+    parsed = JSON.parse(new TextDecoder().decode(merged))
   } catch {
     return undefined
   }
@@ -610,6 +612,7 @@ function transformUpstreamSse(
   clientSignal?: AbortSignal
 ): Response {
   const reader = upstream.body!.getReader()
+  const streamDecoder = new TextDecoder()
   let cancelledByClient = false
   let idleTimer: ReturnType<typeof setTimeout> | null = null
   let detachClient = () => {}
@@ -741,7 +744,7 @@ function transformUpstreamSse(
           const { value, done } = await reader.read()
           if (done) break
           armIdle()
-          buffer += decoder.decode(value, { stream: true })
+          buffer += streamDecoder.decode(value, { stream: true })
           let separator = /\r?\n\r?\n/.exec(buffer)
           while (separator && !closed) {
             const block = buffer.slice(0, separator.index)
@@ -751,7 +754,7 @@ function transformUpstreamSse(
           }
         }
         if (!closed) {
-          buffer += decoder.decode()
+          buffer += streamDecoder.decode()
           if (buffer.trim()) processBlock(buffer)
         }
         if (!closed) {
@@ -893,7 +896,7 @@ async function handleLive(
     return errorResponse(code, upstreamErrorMessage(code), upstreamErrorStatus(code), cors)
   }
 
-  const contentType = upstream.headers.get('content-type') || ''
+  const contentType = (upstream.headers.get('content-type') || '').toLowerCase()
   if (payload.stream && contentType.includes('text/event-stream') && upstream.body) {
     cleanup()
     return transformUpstreamSse(
@@ -1008,7 +1011,7 @@ async function readRequestBodyLimited(request: Request, limit: number): Promise<
     merged.set(chunk, offset)
     offset += chunk.byteLength
   }
-  return { ok: true, text: decoder.decode(merged) }
+  return { ok: true, text: new TextDecoder().decode(merged) }
 }
 
 async function handleChat(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {

@@ -6,10 +6,9 @@
 ## Astro AI Starter
 
 Parts of the front-end interaction design, components (TL;DR/ask tools, read-next,
-reader-fit, explain-selection, code-explain, quiz, in-place translation and share
-drafts) and client/script helpers (`ask`, `cached`, `hashText`, `errorText`,
-`rewriteBlocks`/sanitize flow, `scripts/lib.mjs`, `ai-meta`/`ai-alt` concepts) are
-adapted from
+reader-fit, explain-selection, code-explain, quiz and share drafts) and
+client/script helpers (`ask`, `cached`, `hashText`, `errorText`, `parseJsonLoose`,
+`scripts/lib.mjs`, `ai-meta`/`ai-alt` concepts) are adapted from
 [`fengyiqicoder/astro-ai-starter`](https://github.com/fengyiqicoder/astro-ai-starter),
 licensed under the MIT License:
 

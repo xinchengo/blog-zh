@@ -13,11 +13,7 @@ const {
   setSelectedModel,
   getEffectiveModel,
   bindModelSelect,
-  refreshToc,
   parseJsonLoose,
-  sanitizeHtml,
-  rewriteBlocks,
-  restoreBlocks,
   hashText
 } = await import('../src/scripts/ai.ts')
 const { defaultAiConfig } = await import('../src/ai.config.ts')
@@ -136,7 +132,7 @@ async function expectAiError(fn, code) {
       ]),
     async () => {
       const error = await expectAiError(
-        () => ask('hi', null, { stream: (delta) => partial.push(delta) }),
+        () => ask('hi', null, { stream: (delta) => partial.push(delta), retries: 0 }),
         'upstream_rate_limited'
       )
       assert.ok(errorText(error).includes('繁忙'))
@@ -156,7 +152,7 @@ async function expectAiError(fn, code) {
       ]),
     async () => {
       const error = await expectAiError(
-        () => ask('hi', null, { stream: (delta) => partial.push(delta) }),
+        () => ask('hi', null, { stream: (delta) => partial.push(delta), retries: 0 }),
         'stream_interrupted'
       )
       assert.ok(errorText(error).includes('中断'))
@@ -174,7 +170,7 @@ async function expectAiError(fn, code) {
         headers: { 'Content-Type': 'application/json' }
       }),
     async () => {
-      await expectAiError(() => ask('hi'), 'rate_limited')
+      await expectAiError(() => ask('hi', null, { retries: 0 }), 'rate_limited')
     }
   )
   console.log('PASS client maps non-2xx JSON error body -> AiError code')
@@ -184,8 +180,8 @@ async function expectAiError(fn, code) {
   await withFetch(
     async () => new Response('<html>bad gateway</html>', { status: 502 }),
     async () => {
-      await expectAiError(() => ask('hi'), 'upstream_error')
-      await expectAiError(() => ask('hi', null, { stream: () => {} }), 'upstream_error')
+      await expectAiError(() => ask('hi', null, { retries: 0 }), 'upstream_error')
+      await expectAiError(() => ask('hi', null, { stream: () => {}, retries: 0 }), 'upstream_error')
     }
   )
   console.log('PASS client maps non-JSON 502 -> upstream_error')
@@ -197,7 +193,7 @@ async function expectAiError(fn, code) {
       throw new TypeError('fetch failed')
     },
     async () => {
-      await expectAiError(() => ask('hi'), 'network')
+      await expectAiError(() => ask('hi', null, { retries: 0 }), 'network')
     }
   )
   console.log('PASS client maps fetch rejection -> network')
@@ -287,7 +283,7 @@ async function expectAiError(fn, code) {
       }),
     async () => {
       await expectAiError(
-        () => ask('hi', null, { stream: (delta) => partial.push(delta) }),
+        () => ask('hi', null, { stream: (delta) => partial.push(delta), retries: 0 }),
         'upstream_error'
       )
     }
@@ -697,739 +693,8 @@ async function expectAiError(fn, code) {
 }
 
 {
-  const dirty =
-    '<p>Hi<script>alert(1)</script><img src="javascript:alert(1)" onerror="x()"><a href="https://ok.example" title="t">link</a><a href="javascript:bad">bad</a><iframe src="https://evil.example"></iframe><span style="width:10px" onclick="y()">s</span></p>'
-  const clean = sanitizeHtml(dirty)
-  assert.ok(!clean.includes('<script'))
-  assert.ok(!clean.includes('alert(1)'))
-  assert.ok(!clean.includes('onerror'))
-  assert.ok(!clean.includes('onclick'))
-  assert.ok(!clean.includes('javascript:'))
-  assert.ok(!clean.includes('<iframe'))
-  assert.ok(clean.includes('<a href="https://ok.example" title="t">link</a>'))
-  assert.ok(clean.includes('<span style="width:10px">s</span>'))
-  assert.equal(sanitizeHtml('<p>safe</p>'), '<p>safe</p>')
-  console.log('PASS client sanitizeHtml removes active tags, handlers and javascript/data URLs')
-}
-
-{
-  const rootHtml = '<p>Hello <code>x</code></p><p>Second</p>'
-  const blocks = [
-    {
-      innerHTML: '<p>Hello <code>x</code></p>',
-      textContent: 'Hello x',
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    },
-    {
-      innerHTML: '<p>Second</p>',
-      textContent: 'Second',
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }
-  ]
-  const events = []
-  const root = {
-    innerHTML: rootHtml,
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: (event) => {
-      events.push(event)
-      return true
-    }
-  }
-  const progress = []
-  const calls = []
-  await withFetch(
-    async (url, init) => {
-      calls.push({ url: String(url), init })
-      return new Response(
-        JSON.stringify({
-          text: JSON.stringify({
-            blocks: [
-              '<p>你好 <code>x</code><script>alert(1)</script></p>',
-              '<p onclick="evil()">第二<a href="javascript:alert(1)">ok</a></p>'
-            ]
-          })
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    },
-    async () => {
-      await rewriteBlocks(
-        root,
-        'Translate to Chinese.',
-        (done, total) => progress.push([done, total]),
-        { endpoint: '/custom/chat', maxTokens: 2048 }
-      )
-    }
-  )
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].url, '/custom/chat')
-  const sent = JSON.parse(calls[0].init.body)
-  assert.equal(sent.json, true)
-  assert.equal(sent.stream, true)
-  assert.equal(sent.maxTokens, 2048)
-  assert.ok(sent.prompt.startsWith('Translate to Chinese.'))
-  assert.ok(sent.prompt.includes('same number of items'))
-  assert.deepEqual(sent.input, {
-    blocks: ['<p>Hello <code>x</code></p>', '<p>Second</p>']
-  })
-  assert.deepEqual(progress, [[2, 2]])
-  assert.equal(root.dataset.original, rootHtml)
-  assert.equal(blocks[0].innerHTML, '<p>你好 <code>x</code></p>')
-  assert.equal(blocks[1].innerHTML, '<p>第二<a>ok</a></p>')
-  assert.equal(blocks[0].innerHTML.includes('script'), false)
-  assert.equal(blocks[1].innerHTML.includes('onclick'), false)
-  assert.equal(blocks[1].innerHTML.includes('javascript:'), false)
-  assert.equal(events.length, 1)
-  assert.equal(events[0].type, 'ai:content-updated')
-  assert.equal(events[0].bubbles, true)
-
-  restoreBlocks(root)
-  assert.equal(root.innerHTML, rootHtml)
-  assert.equal(blocks[0].innerHTML, '<p>Hello <code>x</code></p>')
-  assert.equal(blocks[1].innerHTML, '<p>Second</p>')
-  assert.equal(root.dataset.original, undefined)
-  assert.equal(root.dataset.rewritten, undefined)
-  assert.equal(events.length, 2)
-  assert.equal(events[1].type, 'ai:content-restored')
-  assert.equal(events[1].bubbles, true)
-  restoreBlocks(root)
-  assert.equal(events.length, 2)
-  console.log('PASS rewriteBlocks sanitizes model HTML, reports progress, restores blocks in place and emits events')
-}
-
-{
-  const big = 'x'.repeat(5000)
-  const makeRoot = () => {
-    const blocks = [0, 1, 2].map((index) => ({
-      innerHTML: `<p>${String(index)}${big}</p>`,
-      textContent: `${index}${big}`,
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }))
-    return {
-      blocks,
-      root: {
-        innerHTML: blocks.map((block) => block.innerHTML).join(''),
-        dataset: {},
-        querySelectorAll: () => blocks,
-        dispatchEvent: () => true
-      }
-    }
-  }
-  const payloads = []
-  const progress = []
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      payloads.push(body.input.blocks.length)
-      const parsed = { blocks: body.input.blocks.map((html) => html.replace('>', '>译')) }
-      return new Response(
-        JSON.stringify({ text: JSON.stringify(parsed), json: parsed }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    },
-    async () => {
-      const { root } = makeRoot()
-      await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]), {
-        concurrency: 1
-      })
-      assert.deepEqual(payloads, [2, 1])
-      assert.deepEqual(progress, [
-        [2, 3],
-        [3, 3]
-      ])
-    }
-  )
-
-  const configuredPayloads = []
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      configuredPayloads.push(body.input.blocks.length)
-      const parsed = { blocks: body.input.blocks.map((html) => html.replace('>', '>译')) }
-      return new Response(
-        JSON.stringify({ text: JSON.stringify(parsed), json: parsed }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    },
-    async () => {
-      const { blocks, root } = makeRoot()
-      await rewriteBlocks(root, 'tr', undefined, { batchChars: 6000, concurrency: 1 })
-      assert.deepEqual(configuredPayloads, [1, 1, 1])
-      assert.ok(blocks.every((block) => block.innerHTML.startsWith('<p>译')))
-    }
-  )
-  console.log('PASS rewriteBlocks batches at configurable translateBatchChars (default 12000) and applies batchChars override')
-}
-
-{
-  const blocks = Array.from({ length: 121 }, (_, index) => ({
-    innerHTML: `<p>b${index}</p>`,
-    textContent: `b${index}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  const sizes = []
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      const list = body.input.blocks
-      sizes.push(list.length)
-      const parsed = { blocks: list }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(root, 'tr', undefined, { concurrency: 1 })
-    }
-  )
-  assert.deepEqual(sizes, [60, 60, 1])
-  console.log('PASS rewriteBlocks caps each batch at 60 blocks to keep model output bounded')
-}
-
-{
-  const makeBlocks = (tag) =>
-    [0, 1, 2, 3].map((index) => ({
-      innerHTML: `<p>${tag} block ${index} ${'x'.repeat(700)}</p>`,
-      textContent: `${tag} block ${index} ${'x'.repeat(700)}`,
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }))
-  const makeRoot = (blocks) => ({
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  })
-  const delays = [40, 5, 25, 10]
-  const runConcurrent = async (tag, concurrency) => {
-    const blocks = makeBlocks(tag)
-    const root = makeRoot(blocks)
-    let active = 0
-    let maxActive = 0
-    let calls = 0
-    const started = []
-    const progress = []
-    await withFetch(
-      async (url, init) => {
-        const body = JSON.parse(init.body)
-        const match = new RegExp(`${tag} block (\\d+)`).exec(body.input.blocks[0])
-        const id = match ? Number(match[1]) : -1
-        calls += 1
-        started.push(id)
-        active += 1
-        maxActive = Math.max(maxActive, active)
-        await sleep(delays[id] ?? 5)
-        active -= 1
-        const parsed = {
-          blocks: body.input.blocks.map((html) =>
-            html.replace(`${tag} block ${id}`, `译文 ${id}`)
-          )
-        }
-        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        })
-      },
-      async () => {
-        await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]), {
-          batchChars: 1400,
-          concurrency
-        })
-      }
-    )
-    assert.equal(calls, 4)
-    assert.equal(maxActive, Math.min(concurrency, 4))
-    assert.deepEqual(started.slice(0, 2), [0, 1])
-    assert.equal(progress.length, 4)
-    assert.deepEqual(progress.at(-1), [4, 4])
-    for (let i = 1; i < progress.length; i += 1) {
-      assert.ok(progress[i][0] >= progress[i - 1][0])
-      assert.equal(progress[i][1], 4)
-    }
-    blocks.forEach((block, index) => {
-      assert.ok(block.innerHTML.includes(`译文 ${index}`), `block ${index} should keep order`)
-    })
-  }
-  await runConcurrent('alpha', 2)
-  await runConcurrent('beta', 3)
-  console.log(
-    'PASS rewriteBlocks runs batches with limited configurable concurrency, preserves block order and monotonic progress'
-  )
-}
-
-{
-  const blocks = [0, 1, 2, 3].map((index) => ({
-    innerHTML: `<p>fail block ${index} ${'x'.repeat(700)}</p>`,
-    textContent: `fail block ${index} ${'x'.repeat(700)}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  let events = 0
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => {
-      events += 1
-      return true
-    }
-  }
-  let calls = 0
-  let aborted = 0
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      const match = /fail block (\d+)/.exec(body.input.blocks[0])
-      const id = match ? Number(match[1]) : -1
-      calls += 1
-      if (id === 0) {
-        await sleep(5)
-        return new Response(
-          JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests' } }),
-          { status: 429, headers: { 'Content-Type': 'application/json' } }
-        )
-      }
-      return await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const parsed = { blocks: body.input.blocks }
-          resolve(
-            new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' }
-            })
-          )
-        }, 500)
-        init.signal?.addEventListener(
-          'abort',
-          () => {
-            clearTimeout(timer)
-            aborted += 1
-            reject(new DOMException('Aborted', 'AbortError'))
-          },
-          { once: true }
-        )
-      })
-    },
-    async () => {
-      await expectAiError(
-        () => rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 }),
-        'rate_limited'
-      )
-    }
-  )
-  assert.equal(calls, 2)
-  assert.equal(aborted, 1)
-  assert.equal(events, 0)
-  assert.ok(blocks.every((block, index) => block.innerHTML.includes(`fail block ${index}`)))
-  console.log(
-    'PASS rewriteBlocks cancels in-flight batches and stops scheduling after a fatal error'
-  )
-}
-
-{
-  const blocks = [0, 1, 2, 3].map((index) => ({
-    innerHTML: `<p>abort block ${index} ${'x'.repeat(700)}</p>`,
-    textContent: `abort block ${index} ${'x'.repeat(700)}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  const controller = new AbortController()
-  let calls = 0
-  let aborted = 0
-  await withFetch(
-    async (url, init) => {
-      calls += 1
-      return await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const parsed = { blocks: [] }
-          resolve(
-            new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' }
-            })
-          )
-        }, 500)
-        init.signal?.addEventListener(
-          'abort',
-          () => {
-            clearTimeout(timer)
-            aborted += 1
-            reject(new DOMException('Aborted', 'AbortError'))
-          },
-          { once: true }
-        )
-      })
-    },
-    async () => {
-      const promise = rewriteBlocks(root, 'tr', undefined, {
-        batchChars: 1400,
-        concurrency: 2,
-        signal: controller.signal
-      })
-      await sleep(5)
-      controller.abort()
-      await expectAiError(() => promise, 'aborted')
-    }
-  )
-  assert.equal(calls, 2)
-  assert.equal(aborted, 2)
-  assert.ok(blocks.every((block, index) => block.innerHTML.includes(`abort block ${index}`)))
-  console.log('PASS rewriteBlocks aborts all concurrent batches when the caller aborts')
-}
-
-{
-  const blocks = [0, 1].map((index) => ({
-    innerHTML: `<p>retry block ${index} ${'x'.repeat(700)}</p>`,
-    textContent: `retry block ${index} ${'x'.repeat(700)}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  const attempts = {}
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      const match = /retry block (\d+)/.exec(body.input.blocks[0])
-      const id = match ? Number(match[1]) : -1
-      attempts[id] = (attempts[id] || 0) + 1
-      if (id === 0 && attempts[id] === 1) {
-        return new Response(
-          JSON.stringify({ error: { code: 'upstream_unreachable', message: 'temporary' } }),
-          { status: 502, headers: { 'Content-Type': 'application/json' } }
-        )
-      }
-      const parsed = {
-        blocks: body.input.blocks.map((html) =>
-          html.replace(`retry block ${id}`, `重试成功 ${id}`)
-        )
-      }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
-    }
-  )
-  assert.deepEqual(attempts, { 0: 2, 1: 1 })
-  assert.ok(blocks[0].innerHTML.includes('重试成功 0'))
-  assert.ok(blocks[1].innerHTML.includes('重试成功 1'))
-  console.log('PASS rewriteBlocks keeps transient retries working inside concurrent batches')
-}
-
-{
-  const original = globalThis.localStorage
-  const store = new Map()
-  globalThis.localStorage = {
-    get length() {
-      return store.size
-    },
-    key(index) {
-      return [...store.keys()][index] ?? null
-    },
-    getItem(key) {
-      return store.get(key) ?? null
-    },
-    setItem(key, value) {
-      store.set(key, String(value))
-    },
-    removeItem(key) {
-      store.delete(key)
-    }
-  }
-  try {
-    const blocks = [0, 1, 2, 3].map((index) => ({
-      innerHTML: `<p>cache block ${index} ${'x'.repeat(700)}</p>`,
-      textContent: `cache block ${index} ${'x'.repeat(700)}`,
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }))
-    const root = {
-      innerHTML: blocks.map((block) => block.innerHTML).join(''),
-      dataset: {},
-      querySelectorAll: () => blocks,
-      dispatchEvent: () => true
-    }
-    let calls = 0
-    await withFetch(
-      async (url, init) => {
-        const body = JSON.parse(init.body)
-        const match = /cache block (\d+)/.exec(body.input.blocks[0])
-        const id = match ? Number(match[1]) : -1
-        calls += 1
-        await sleep(id === 0 ? 20 : 5)
-        const parsed = {
-          blocks: body.input.blocks.map((html) =>
-            html.replace(`cache block ${id}`, `缓存译文 ${id}`)
-          )
-        }
-        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        })
-      },
-      async () => {
-        await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
-        assert.equal(calls, 4)
-        assert.equal(
-          [...store.keys()].filter((key) => key.startsWith('pai:cache:v1:rewrite:')).length,
-          4
-        )
-        restoreBlocks(root)
-        await rewriteBlocks(root, 'tr', undefined, { batchChars: 1400, concurrency: 2 })
-        assert.equal(calls, 4)
-        blocks.forEach((block, index) => {
-          assert.ok(block.innerHTML.includes(`缓存译文 ${index}`))
-        })
-      }
-    )
-  } finally {
-    if (original === undefined) delete globalThis.localStorage
-    else globalThis.localStorage = original
-  }
-  console.log('PASS rewriteBlocks reuses per-batch cache with concurrent batches')
-}
-
-{
-  const svg = '<svg aria-hidden="true" width="22" height="22"><path d="m12.593 23.258l-.011.002"/></svg>'
-  const blocks = [
-    {
-      innerHTML: `<p class="aside-title">${svg}提示</p>`,
-      textContent: '提示',
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    },
-    {
-      innerHTML: '<p>第二段</p>',
-      textContent: '第二段',
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }
-  ]
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  let sentBlocks = null
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      sentBlocks = body.input.blocks
-      const parsed = {
-        blocks: [
-          '<p class="aside-title"><span data-pai-keep="0"></span>Notice</p>',
-          '<p>Second paragraph</p>'
-        ]
-      }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(root, 'tr')
-    }
-  )
-  assert.equal(sentBlocks[0].includes('<svg'), false)
-  assert.ok(sentBlocks[0].includes('<span data-pai-keep="0"></span>'))
-  assert.equal(blocks[0].innerHTML, `<p class="aside-title">${svg}Notice</p>`)
-  assert.equal(blocks[1].innerHTML, '<p>Second paragraph</p>')
-  console.log('PASS rewriteBlocks masks opaque svg/media markup in payloads and restores it after translation')
-
-  const fallbackBlocks = [
-    {
-      innerHTML: `<p class="aside-title">${svg}提示</p>`,
-      textContent: '提示',
-      closest: () => null,
-      matches: () => false,
-      querySelector: () => null
-    }
-  ]
-  const fallbackRoot = {
-    innerHTML: fallbackBlocks[0].innerHTML,
-    dataset: {},
-    querySelectorAll: () => fallbackBlocks,
-    dispatchEvent: () => true
-  }
-  await withFetch(
-    async () => {
-      const parsed = { blocks: ['<p class="aside-title">Notice</p>'] }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(fallbackRoot, 'tr')
-    }
-  )
-  assert.equal(fallbackBlocks[0].innerHTML, `<p class="aside-title">${svg}提示</p>`)
-  console.log('PASS rewriteBlocks keeps the original block when the model drops a placeholder')
-}
-
-{
-  const blocks = [0, 1, 2, 3].map((index) => ({
-    innerHTML: `<p>block ${index}</p>`,
-    textContent: `block ${index}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  const sizes = []
-  let calls = 0
-  const progress = []
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      const list = body.input.blocks
-      sizes.push(list.length)
-      calls += 1
-      if (calls === 1) {
-        const parsed = { blocks: ['<p>truncated</p>'] }
-        return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        })
-      }
-      const parsed = { blocks: list.map((html) => html.replace('block', '译文')) }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(root, 'tr', (done) => progress.push(done))
-    }
-  )
-  assert.deepEqual(sizes, [4, 2, 2])
-  assert.deepEqual(progress, [2, 4])
-  assert.ok(blocks.every((block) => block.innerHTML.includes('译文')))
-  console.log('PASS rewriteBlocks splits a failed batch in half and retries on truncation/bad_json')
-}
-
-{
-  const blocks = [0, 1].map((index) => ({
-    innerHTML: `<p>block ${index}</p>`,
-    textContent: `block ${index}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  const sizes = []
-  let calls = 0
-  await withFetch(
-    async (url, init) => {
-      const body = JSON.parse(init.body)
-      const list = body.input.blocks
-      sizes.push(list.length)
-      calls += 1
-      if (calls === 1) {
-        return new Response(
-          JSON.stringify({ error: { code: 'upstream_unreachable', message: 'temporary' } }),
-          { status: 502, headers: { 'Content-Type': 'application/json' } }
-        )
-      }
-      const parsed = { blocks: list.map((html) => html.replace('block', '译文')) }
-      return new Response(JSON.stringify({ text: JSON.stringify(parsed), json: parsed }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    },
-    async () => {
-      await rewriteBlocks(root, 'tr')
-    }
-  )
-  assert.deepEqual(sizes, [2, 2])
-  assert.ok(blocks.every((block) => block.innerHTML.includes('译文')))
-  console.log('PASS rewriteBlocks retries transient upstream failures before giving up')
-}
-
-{
   assert.equal(errorText(new AiError('upstream_truncated')), 'AI 返回内容过长被截断，请重试。')
   console.log('PASS errorText maps upstream_truncated to a user-facing message')
-}
-
-{
-  const blocks = [0, 1].map((index) => ({
-    innerHTML: `<p>block ${index}</p>`,
-    textContent: `block ${index}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
-  }
-  await withFetch(
-    async () =>
-      new Response(
-        JSON.stringify({
-          text: '{"blocks":["<p>one</p>","<p>two</p>","<p>three</p>"]}',
-          json: { blocks: ['<p>one</p>', '<p>two</p>', '<p>three</p>'] }
-        }),
-        {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        }
-      ),
-    async () => {
-      await expectAiError(() => rewriteBlocks(root, 'tr'), 'bad_json')
-    }
-  )
-  assert.equal(blocks[0].innerHTML, '<p>block 0</p>')
-  console.log('PASS rewriteBlocks rejects mismatched block counts with bad_json and keeps content unchanged')
 }
 
 {
@@ -1443,94 +708,165 @@ async function expectAiError(fn, code) {
 }
 
 {
-  const originalDocument = globalThis.document
-  const headings = [{ id: 'intro' }, { id: 'next' }]
-  const toc = {
-    headings: [],
-    headingProgress: { intro: 100, stale: 50 },
-    updates: 0,
-    updatePositionAndStyle() {
-      this.updates += 1
+  let calls = 0
+  const infos = []
+  await withFetch(
+    async () => {
+      calls += 1
+      if (calls === 1) throw new TypeError('fetch failed')
+      if (calls === 2)
+        return new Response(
+          JSON.stringify({ error: { code: 'upstream_unreachable', message: 'temporary' } }),
+          { status: 502, headers: { 'Content-Type': 'application/json' } }
+        )
+      return new Response(JSON.stringify({ text: 'ok', mode: 'live', model: 'm' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      const result = await ask('hi', null, {
+        retryDelayMs: 5,
+        onRetry: (info) => infos.push({ ...info, code: info.error?.code })
+      })
+      assert.equal(result, 'ok')
     }
-  }
-  globalThis.document = {
-    querySelector: (selector) => (selector === 'toc-heading' ? toc : null),
-    querySelectorAll: (selector) => (selector.includes('article h1') ? headings : [])
-  }
-  try {
-    refreshToc()
-    assert.deepEqual(toc.headings, headings)
-    assert.equal(toc.headings.length, 2)
-    assert.equal(toc.updates, 1)
-    assert.equal(toc.headingProgress.intro, 100)
-    assert.equal('stale' in toc.headingProgress, false)
-    globalThis.document.querySelector = () => null
-    refreshToc()
-  } finally {
-    if (originalDocument === undefined) delete globalThis.document
-    else globalThis.document = originalDocument
-  }
-  console.log('PASS refreshToc rebuilds heading cache, clears stale progress and recomputes scroll spy')
+  )
+  assert.equal(calls, 3)
+  assert.equal(infos.length, 2)
+  assert.equal(infos[0].attempt, 2)
+  assert.equal(infos[0].maxAttempts, 3)
+  assert.equal(infos[0].delayMs, 5)
+  assert.equal(infos[0].code, 'network')
+  assert.equal(infos[1].attempt, 3)
+  assert.equal(infos[1].maxAttempts, 3)
+  assert.equal(infos[1].delayMs, 10)
+  assert.equal(infos[1].code, 'upstream_unreachable')
+  console.log('PASS client ask retries transient errors with exponential backoff and reports attempts')
 }
 
 {
-  function makeHeadingBlock() {
-    let html = '原标题<a class="anchor" href="#intro">#</a>'
-    let anchors = []
-    const parse = (value) => {
-      const match = value.match(/<a[^>]*class="anchor"[^>]*>.*?<\/a>/)
-      return match
-        ? [
-            {
-              outerHTML: match[0],
-              remove() {
-                html = html.replace(match[0], '')
-                anchors = anchors.filter((item) => item !== this)
-              }
-            }
-          ]
-        : []
-    }
-    anchors = parse(html)
-    return {
-      id: 'intro',
-      get innerHTML() {
-        return html
-      },
-      set innerHTML(value) {
-        html = String(value)
-        anchors = parse(html)
-      },
-      textContent: '原标题',
-      closest: () => null,
-      matches: (selector) => selector.includes('h1'),
-      querySelector: (selector) => (selector === 'a.anchor' ? anchors[0] ?? null : null),
-      querySelectorAll: (selector) => (selector === 'a.anchor' ? [...anchors] : [])
-    }
-  }
-  const heading = makeHeadingBlock()
-  const root = {
-    innerHTML: heading.innerHTML,
-    dataset: {},
-    querySelectorAll: () => [heading],
-    dispatchEvent: () => true
-  }
-  const payload = JSON.stringify({
-    blocks: ['新标题<a class="anchor" href="#wrong">x</a>']
-  })
+  let calls = 0
+  const attempts = []
   await withFetch(
-    async () =>
-      new Response(JSON.stringify({ text: payload, json: JSON.parse(payload) }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      }),
     async () => {
-      await rewriteBlocks(root, 'tr')
+      calls += 1
+      return new Response(
+        JSON.stringify({ error: { code: 'upstream_unreachable', message: 'down' } }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const error = await expectAiError(
+        () =>
+          ask('hi', null, {
+            retryDelayMs: 1,
+            onRetry: (info) => attempts.push(info.attempt)
+          }),
+        'upstream_unreachable'
+      )
+      assert.ok(errorText(error).includes('上游'))
     }
   )
-  assert.equal(heading.id, 'intro')
-  assert.ok(heading.innerHTML.startsWith('新标题'))
-  assert.equal(heading.innerHTML.includes('#wrong'), false)
-  assert.equal(heading.innerHTML.includes('<a'), false)
-  console.log('PASS rewriteBlocks keeps heading id and removes model-injected heading anchors')
+  assert.equal(calls, 3)
+  assert.deepEqual(attempts, [2, 3])
+  console.log('PASS client ask stops after exhausting retries and preserves the last error')
+}
+
+{
+  const cases = [
+    { status: 400, body: { error: { code: 'bad_request' } }, code: 'bad_request' },
+    { status: 413, body: { error: { code: 'payload_too_large' } }, code: 'payload_too_large' },
+    { status: 429, body: { error: { code: 'rate_limited' } }, code: 'rate_limited' },
+    { status: 502, body: { error: { code: 'upstream_auth' } }, code: 'upstream_auth' },
+    { status: 502, body: { error: { code: 'quota_exceeded' } }, code: 'quota_exceeded' }
+  ]
+  for (const item of cases) {
+    let calls = 0
+    const retries = []
+    await withFetch(
+      async () => {
+        calls += 1
+        return new Response(JSON.stringify(item.body), {
+          status: item.status,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      },
+      async () => {
+        await expectAiError(
+          () =>
+            ask('hi', null, {
+              retryDelayMs: 1,
+              onRetry: (info) => retries.push(info)
+            }),
+          item.code
+        )
+      }
+    )
+    assert.equal(calls, 1, `${item.code} must not be retried`)
+    assert.equal(retries.length, 0)
+  }
+  console.log('PASS client ask does not retry 4xx, rate limits, auth or quota errors')
+}
+
+{
+  let calls = 0
+  await withFetch(
+    async () => {
+      calls += 1
+      if (calls === 1) {
+        return new Response(JSON.stringify({ text: 'not-json' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      if (calls === 2) {
+        return new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      return new Response(JSON.stringify({ text: '{"ok":true}' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    },
+    async () => {
+      const result = await ask('hi', null, { json: true, retryDelayMs: 1 })
+      assert.deepEqual(result, { ok: true })
+    }
+  )
+  assert.equal(calls, 3)
+  console.log('PASS client ask retries bad_json and empty_response parsing failures')
+}
+
+{
+  const controller = new AbortController()
+  let calls = 0
+  let retrySeen = 0
+  const started = Date.now()
+  await withFetch(
+    async () => {
+      calls += 1
+      throw new TypeError('fetch failed')
+    },
+    async () => {
+      await expectAiError(
+        () =>
+          ask('hi', null, {
+            retryDelayMs: 60000,
+            signal: controller.signal,
+            onRetry: () => {
+              retrySeen += 1
+              controller.abort()
+            }
+          }),
+        'aborted'
+      )
+    }
+  )
+  assert.equal(calls, 1)
+  assert.equal(retrySeen, 1)
+  assert.ok(Date.now() - started < 1000, 'abort should interrupt the retry delay immediately')
+  console.log('PASS client abort interrupts retry backoff without another request')
 }

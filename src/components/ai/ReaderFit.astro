@@ -194,6 +194,7 @@ const indexUrl = `${base}/llms.txt`
 
 <script>
   import { AiError, ask, cached, cacheKey, errorText } from '../../scripts/ai'
+  import type { RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const PROMPT =
@@ -231,14 +232,17 @@ const indexUrl = `${base}/llms.txt`
         const active = new AbortController()
         controller = active
         submit.disabled = true
+        submit.textContent = '挑选中…'
         status.classList.remove('is-error')
         status.textContent = '正在读取文章目录…'
         try {
           const indexResponse = await fetch(this.dataset.index || '/llms.txt', {
             signal: active.signal
           })
+          if (active.signal.aborted) return
           if (!indexResponse.ok) throw { code: 'network' }
           const index = (await indexResponse.text()).slice(0, 20000)
+          if (active.signal.aborted) return
           status.textContent = '正在挑选文章…'
           const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.readerFit
           const key = cacheKey(
@@ -257,7 +261,12 @@ const indexUrl = `${base}/llms.txt`
                   endpoint: this.dataset.endpoint || undefined,
                   json: true,
                   maxTokens,
-                  signal: active.signal
+                  signal: active.signal,
+                  onRetry: (info: RetryInfo) => {
+                    if (active.signal.aborted) return
+                    status.classList.remove('is-error')
+                    status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
+                  }
                 }
               )
               if (!Array.isArray(res?.picks)) throw new AiError('bad_json')
@@ -281,6 +290,7 @@ const indexUrl = `${base}/llms.txt`
             },
             { shouldCache: (value) => value.picks.length > 0 || Boolean(value.note) }
           )
+          if (active.signal.aborted) return
 
           list.replaceChildren(
             ...picks.map((pick: { title: string; url: string | null; why: string }) => {
@@ -307,6 +317,7 @@ const indexUrl = `${base}/llms.txt`
               ? ''
               : '暂时没有找到特别合适的文章，换个描述试试。'
         } catch (error) {
+          if (active.signal.aborted) return
           if (error && typeof error === 'object' && (error as { name?: string }).name === 'AbortError') {
             return
           }
@@ -315,8 +326,12 @@ const indexUrl = `${base}/llms.txt`
           }
           status.textContent = errorText(error)
           status.classList.add('is-error')
+          submit.textContent = '重试'
         } finally {
-          if (!active.signal.aborted) submit.disabled = false
+          if (controller === active && !active.signal.aborted) {
+            submit.disabled = false
+            if (submit.textContent === '挑选中…') submit.textContent = '重新挑选'
+          }
         }
       })
     }

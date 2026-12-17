@@ -45,7 +45,6 @@ const {
 const ai = {
   tldr: aiOverrides?.tldr ?? true,
   askAuthor: aiOverrides?.askAuthor ?? true,
-  translate: aiOverrides?.translate ?? true,
   quiz: aiOverrides?.quiz ?? false,
   readNext: aiOverrides?.readNext ?? true
 }
@@ -76,13 +75,12 @@ const primaryColor = data.heroImage?.color ?? 'hsl(var(--primary) / var(--un-tex
     title={title}
     tldr={ai.tldr}
     askAuthor={ai.askAuthor}
-    translate={ai.translate}
     slot='header'
   />
 
   {
     takeaways && takeaways.length > 0 && (
-      <aside class='ai-takeaways no-translate' data-pagefind-ignore slot='header'>
+      <aside class='ai-takeaways' data-pagefind-ignore slot='header'>
         <h3>要点速览</h3>
         <ul>
           {takeaways.map((item) => (

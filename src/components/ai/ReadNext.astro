@@ -139,7 +139,7 @@ const indexUrl = `${base}/llms.txt`
 
 <script>
   import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
-  import type { AiMeta } from '../../scripts/ai'
+  import type { AiMeta, RetryInfo } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const PROMPT =
@@ -168,9 +168,13 @@ const indexUrl = `${base}/llms.txt`
       const list = this.querySelector<HTMLElement>('[data-rn-list]')!
       const status = this.querySelector<HTMLElement>('[data-rn-status]')!
       btn.addEventListener('click', async () => {
+        if (btn.disabled) return
         btn.disabled = true
+        btn.textContent = '正在推荐…'
         status.classList.remove('is-error')
         status.textContent = '正在读取文章目录…'
+        list.replaceChildren()
+        list.hidden = true
         try {
           const indexResponse = await fetch(this.dataset.index || '/llms.txt')
           if (!indexResponse.ok) throw { code: 'network' }
@@ -199,6 +203,10 @@ const indexUrl = `${base}/llms.txt`
                   maxTokens,
                   onMeta: (meta: AiMeta) => {
                     void meta
+                  },
+                  onRetry: (info: RetryInfo) => {
+                    status.classList.remove('is-error')
+                    status.textContent = `请求未成功，正在重试（${info.attempt}/${info.maxAttempts}）…`
                   }
                 }
               )
@@ -247,17 +255,13 @@ const indexUrl = `${base}/llms.txt`
           } else {
             status.textContent = '暂时没有更多可推荐的文章。'
             btn.disabled = false
+            btn.textContent = '重试'
           }
         } catch (error) {
-          const code = error && typeof error === 'object' && 'code' in error ? String((error as any).code) : ''
-          if (code === 'bad_json' || code === 'empty_response') {
-            status.textContent = errorText(error)
-            status.classList.add('is-error')
-          } else {
-            status.textContent = errorText(error)
-            status.classList.add('is-error')
-          }
+          status.textContent = errorText(error)
+          status.classList.add('is-error')
           btn.disabled = false
+          btn.textContent = '重试'
         }
       })
     }
