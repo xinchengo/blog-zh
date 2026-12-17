@@ -1,3 +1,8 @@
+export type AiLanguage = {
+  code: string
+  label: string
+}
+
 export type AiAuthorConfig = {
   name: string
   persona: string
@@ -7,12 +12,20 @@ export type AiMaxTokensConfig = {
   tldr: number
   author: number
   askBlog: number
+  share: number
+  translate: number
+  explainSelection: number
+  explainCode: number
+  quiz: number
+  readNext: number
+  readerFit: number
 }
 
 export type AiConfig = {
   siteName: string
   endpoint: string
   author: AiAuthorConfig
+  languages: AiLanguage[]
   maxTokens: AiMaxTokensConfig
 }
 
@@ -20,6 +33,7 @@ export type AiConfigOverrides = {
   siteName?: string
   endpoint?: string
   author?: Partial<AiAuthorConfig>
+  languages?: AiLanguage[]
   maxTokens?: Partial<AiMaxTokensConfig>
 }
 
@@ -31,10 +45,26 @@ export const defaultAiConfig: AiConfig = {
     persona:
       '你是「铝行者1号」，是这个博客的作者。请只根据提供的当前文章，用第一人称、简洁地回答（2 到 4 句）。如果文章没有提到，直接说明，并建议读者查看文中哪一部分；不要编造文章之外的信息。'
   },
+  languages: [
+    { code: 'en', label: 'English' },
+    { code: 'zh-Hans', label: '中文' },
+    { code: 'es', label: 'Español' },
+    { code: 'ja', label: '日本語' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'fr', label: 'Français' },
+    { code: 'pt-BR', label: 'Português' }
+  ],
   maxTokens: {
     tldr: 600,
     author: 700,
-    askBlog: 700
+    askBlog: 700,
+    share: 1200,
+    translate: 4000,
+    explainSelection: 400,
+    explainCode: 500,
+    quiz: 1200,
+    readNext: 700,
+    readerFit: 700
   }
 }
 
@@ -46,10 +76,21 @@ export function defineAiConfig(overrides: AiConfigOverrides = {}): AiConfig {
       name: overrides.author?.name ?? defaultAiConfig.author.name,
       persona: overrides.author?.persona ?? defaultAiConfig.author.persona
     },
+    languages: (overrides.languages ?? defaultAiConfig.languages).map((language) => ({
+      ...language
+    })),
     maxTokens: {
       tldr: overrides.maxTokens?.tldr ?? defaultAiConfig.maxTokens.tldr,
       author: overrides.maxTokens?.author ?? defaultAiConfig.maxTokens.author,
-      askBlog: overrides.maxTokens?.askBlog ?? defaultAiConfig.maxTokens.askBlog
+      askBlog: overrides.maxTokens?.askBlog ?? defaultAiConfig.maxTokens.askBlog,
+      share: overrides.maxTokens?.share ?? defaultAiConfig.maxTokens.share,
+      translate: overrides.maxTokens?.translate ?? defaultAiConfig.maxTokens.translate,
+      explainSelection:
+        overrides.maxTokens?.explainSelection ?? defaultAiConfig.maxTokens.explainSelection,
+      explainCode: overrides.maxTokens?.explainCode ?? defaultAiConfig.maxTokens.explainCode,
+      quiz: overrides.maxTokens?.quiz ?? defaultAiConfig.maxTokens.quiz,
+      readNext: overrides.maxTokens?.readNext ?? defaultAiConfig.maxTokens.readNext,
+      readerFit: overrides.maxTokens?.readerFit ?? defaultAiConfig.maxTokens.readerFit
     }
   }
 }

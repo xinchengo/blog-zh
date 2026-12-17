@@ -1136,3 +1136,118 @@ function timeoutRace(promise, ms, label) {
   )
   console.log('PASS client abort during SSE aborts upstream and closes response stream')
 }
+
+{
+  const upstreamBodies = []
+  await withFetch(
+    async (url, init) => {
+      if (init?.body) upstreamBodies.push(JSON.parse(init.body))
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      await worker.fetch(chatRequest({ prompt: 'hi' }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 10 }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 5000 }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 4096 }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: null }), liveEnv)
+      assert.equal(upstreamBodies[0].max_tokens, 400)
+      assert.equal(upstreamBodies[1].max_tokens, 64)
+      assert.equal(upstreamBodies[2].max_tokens, 4096)
+      assert.equal(upstreamBodies[3].max_tokens, 4096)
+      assert.equal(upstreamBodies[4].max_tokens, 400)
+
+      const invalidString = await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: '300' }), liveEnv)
+      assert.equal(invalidString.status, 400)
+      assert.equal((await invalidString.json()).error.code, 'bad_request')
+      const invalidInfinity = await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: -5 }), liveEnv)
+      assert.equal(invalidInfinity.status, 200)
+      assert.equal(upstreamBodies[5].max_tokens, 64)
+    }
+  )
+  console.log('PASS maxTokens defaults to 400, clamps to 64..4096, and rejects non-numeric values')
+}
+
+{
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push(JSON.parse(init.body))
+      const content =
+        calls.length === 1
+          ? '```json\n{"a":1}\n```'
+          : calls.length === 2
+            ? '{"b":2}'
+            : 'not-json'
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const fenced = await worker.fetch(chatRequest({ prompt: 'hi', json: true }), liveEnv)
+      assert.equal(fenced.status, 200)
+      const fencedPayload = await fenced.json()
+      assert.deepEqual(fencedPayload.json, { a: 1 })
+      assert.ok(fencedPayload.text.includes('```json'))
+      assert.deepEqual(calls[0].response_format, { type: 'json_object' })
+
+      const plain = await worker.fetch(chatRequest({ prompt: 'hi', json: true }), liveEnv)
+      const plainPayload = await plain.json()
+      assert.deepEqual(plainPayload.json, { b: 2 })
+      assert.deepEqual(calls[1].response_format, { type: 'json_object' })
+
+      const broken = await worker.fetch(chatRequest({ prompt: 'hi', json: true }), liveEnv)
+      const brokenPayload = await broken.json()
+      assert.equal('json' in brokenPayload, false)
+      assert.equal(brokenPayload.text, 'not-json')
+    }
+  )
+  console.log('PASS json requests use response_format, parse plain/fenced JSON into json field, omit json when invalid')
+}
+
+{
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push(JSON.parse(init.body))
+      const content = JSON.stringify({ answer: calls.length })
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const prompted = await worker.fetch(chatRequest({ prompt: 'hi', json: true }), {
+        ...liveEnv,
+        OPENAI_JSON_MODE: 'prompt'
+      })
+      assert.equal(prompted.status, 200)
+      assert.deepEqual((await prompted.json()).json, { answer: 1 })
+      assert.equal('response_format' in calls[0], false)
+      const lastMessage = calls[0].messages[calls[0].messages.length - 1]
+      assert.ok(lastMessage.content.endsWith('\n\nReturn only a valid JSON object.'))
+      assert.ok(lastMessage.content.startsWith('hi'))
+
+      const off = await worker.fetch(chatRequest({ prompt: 'hi', json: true }), {
+        ...liveEnv,
+        OPENAI_JSON_MODE: 'off'
+      })
+      assert.equal(off.status, 200)
+      assert.deepEqual((await off.json()).json, { answer: 2 })
+      assert.equal('response_format' in calls[1], false)
+      assert.equal(calls[1].messages.at(-1).content, 'hi')
+
+      const nonJson = await worker.fetch(chatRequest({ prompt: 'hi' }), {
+        ...liveEnv,
+        OPENAI_JSON_MODE: 'prompt'
+      })
+      assert.equal(nonJson.status, 200)
+      assert.equal(calls[2].messages.at(-1).content, 'hi')
+      assert.equal('response_format' in calls[2], false)
+    }
+  )
+  console.log('PASS OPENAI_JSON_MODE prompt appends JSON instruction without response_format; off leaves request untouched')
+}

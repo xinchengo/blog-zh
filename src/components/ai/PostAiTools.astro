@@ -4,9 +4,13 @@ import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
 interface Props {
   title: string
   config?: AiConfigOverrides
+  tldr?: boolean
+  translate?: boolean
+  askAuthor?: boolean
 }
 
 const { title } = Astro.props
+const { tldr = true, translate = true, askAuthor = true } = Astro.props
 const aiConfig = defineAiConfig(Astro.props.config)
 ---
 
@@ -18,24 +22,105 @@ const aiConfig = defineAiConfig(Astro.props.config)
   data-endpoint={aiConfig.endpoint}
   data-max-tokens-tldr={aiConfig.maxTokens.tldr}
   data-max-tokens-author={aiConfig.maxTokens.author}
+  data-max-tokens-share={aiConfig.maxTokens.share}
+  data-max-tokens-translate={aiConfig.maxTokens.translate}
   data-ai-ui
 >
   <div class='pai-bar'>
-    <button type='button' class='pai-btn' data-act='tldr' aria-expanded='false' title='TL;DR：用三句话概括本文'>
-      <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
-        <path d='M4 7h9M4 12h7M4 17h5'></path>
-        <path d='M17 5l1.2 3.3L21.5 9.5l-3.3 1.2L17 14l-1.2-3.3L12.5 9.5l3.3-1.2z'></path>
+    {
+      tldr && (
+        <button
+          type='button'
+          class='pai-btn'
+          data-act='tldr'
+          aria-expanded='false'
+          title='TL;DR：用三句话概括本文'
+        >
+          <svg
+            aria-hidden='true'
+            viewBox='0 0 24 24'
+            fill='none'
+            stroke='currentColor'
+            stroke-width='1.8'
+            stroke-linecap='round'
+            stroke-linejoin='round'
+          >
+            <path d='M4 7h9M4 12h7M4 17h5' />
+            <path d='M17 5l1.2 3.3L21.5 9.5l-3.3 1.2L17 14l-1.2-3.3L12.5 9.5l3.3-1.2z' />
+          </svg>
+          <span>三句话摘要</span>
+        </button>
+      )
+    }
+    {
+      askAuthor && (
+        <button
+          type='button'
+          class='pai-btn'
+          data-act='ask'
+          aria-expanded='false'
+          title='向本文作者提问'
+        >
+          <svg
+            aria-hidden='true'
+            viewBox='0 0 24 24'
+            fill='none'
+            stroke='currentColor'
+            stroke-width='1.8'
+            stroke-linecap='round'
+            stroke-linejoin='round'
+          >
+            <path d='M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z' />
+            <path d='M8.5 11h.01M12 11h.01M15.5 11h.01' />
+          </svg>
+          <span>问作者</span>
+        </button>
+      )
+    }
+    <button
+      type='button'
+      class='pai-btn'
+      data-act='share'
+      aria-expanded='false'
+      title='生成分享文案（X / Thread / LinkedIn）'
+    >
+      <svg
+        aria-hidden='true'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.8'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+      >
+        <circle cx='18' cy='5' r='3' />
+        <circle cx='6' cy='12' r='3' />
+        <circle cx='18' cy='19' r='3' />
+        <path d='M8.6 10.5l6.8-4M8.6 13.5l6.8 4' />
       </svg>
-      <span>三句话摘要</span>
+      <span>分享文案</span>
     </button>
-    <button type='button' class='pai-btn' data-act='ask' aria-expanded='false' title='向本文作者提问'>
-      <svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>
-        <path d='M21 12a8 8 0 0 1-8 8H4l2-3.2A8 8 0 1 1 21 12z'></path>
-        <path d='M8.5 11h.01M12 11h.01M15.5 11h.01'></path>
-      </svg>
-      <span>问作者</span>
-    </button>
-    <span class='pai-badge' data-badge hidden title='当前由本地 Mock 接口返回，未调用外部模型'>Mock 演示</span>
+    {
+      translate && (
+        <label class='pai-translate'>
+          <span>翻译</span>
+          <select data-translate aria-label='翻译本文'>
+            <option value=''>原文</option>
+            {aiConfig.languages.map((language) => (
+              <option value={language.code}>{language.label}</option>
+            ))}
+          </select>
+        </label>
+      )
+    }
+    <span
+      class='pai-badge'
+      data-badge
+      hidden
+      title='当前由本地 Mock 接口返回，未调用外部模型'>Mock 演示</span
+    >
+    <span class='pai-bar-status' data-bar-status role='status' aria-live='polite' aria-atomic='true'
+    ></span>
   </div>
 
   <section class='pai-panel' data-panel hidden aria-label='AI 阅读工具'>
@@ -61,6 +146,35 @@ const aiConfig = defineAiConfig(Astro.props.config)
         aria-relevant='additions text'
         aria-busy='false'
       ></div>
+      <div class='pai-share' data-share hidden>
+        <div class='pai-tabs' role='tablist' aria-label='分享格式'>
+          <button type='button' class='pai-tab' data-fmt='x' role='tab' aria-selected='true'>
+            X 帖
+          </button>
+          <button type='button' class='pai-tab' data-fmt='thread' role='tab' aria-selected='false'>
+            Thread
+          </button>
+          <button
+            type='button'
+            class='pai-tab'
+            data-fmt='linkedin'
+            role='tab'
+            aria-selected='false'
+          >
+            LinkedIn
+          </button>
+        </div>
+        <textarea
+          class='pai-share-out'
+          data-share-out
+          rows='7'
+          readonly
+          aria-label='分享文案'
+          aria-busy='false'></textarea>
+        <p class='pai-share-actions'>
+          <button type='button' class='pai-copy-btn' data-share-copy>复制</button>
+        </p>
+      </div>
       <form class='pai-form' data-form hidden>
         <input
           class='pai-input'
@@ -136,9 +250,33 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .pai-icon-btn:focus-visible,
   .pai-send:focus-visible,
   .pai-link-btn:focus-visible,
-  .pai-input:focus-visible {
+  .pai-copy-btn:focus-visible,
+  .pai-tab:focus-visible,
+  .pai-input:focus-visible,
+  .pai-translate select:focus-visible {
     outline: 2px solid hsl(var(--primary) / 1);
     outline-offset: 2px;
+  }
+  .pai-translate {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .pai-translate select {
+    height: 2rem;
+    max-width: 8.5rem;
+    padding: 0 1.4rem 0 0.55rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--background) / 0.6);
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.78rem;
+    cursor: pointer;
   }
   .pai-badge {
     display: inline-flex;
@@ -155,6 +293,20 @@ const aiConfig = defineAiConfig(Astro.props.config)
     line-height: 1;
     letter-spacing: 0.02em;
     white-space: nowrap;
+  }
+  .pai-bar-status {
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+  .pai-bar-status:empty {
+    display: none;
+  }
+  .pai-bar-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-bar-status.is-error {
+    color: hsl(0 80% 72%);
   }
   .pai-panel {
     margin-top: 0.75rem;
@@ -272,6 +424,60 @@ const aiConfig = defineAiConfig(Astro.props.config)
       visibility: hidden;
     }
   }
+  .pai-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
+  }
+  .pai-tab {
+    height: 1.8rem;
+    padding: 0 0.7rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: transparent;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pai-tab[aria-selected='true'] {
+    border-color: hsl(var(--primary) / 0.6);
+    background: hsl(var(--primary) / 0.1);
+    color: hsl(var(--foreground) / 1);
+  }
+  .pai-share-out {
+    display: block;
+    width: 100%;
+    min-height: 7.5rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid hsl(var(--input) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.85rem;
+    line-height: 1.65;
+    resize: vertical;
+  }
+  .pai-share-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0.55rem 0 0;
+  }
+  .pai-copy-btn {
+    height: 1.9rem;
+    padding: 0 0.8rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: 999px;
+    background: hsl(var(--muted) / 0.55);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pai-copy-btn:hover {
+    border-color: hsl(var(--primary) / 0.55);
+  }
   .pai-form {
     display: flex;
     gap: 0.45rem;
@@ -375,39 +581,62 @@ const aiConfig = defineAiConfig(Astro.props.config)
 </style>
 
 <script>
-  import { ask, cached, errorText, hashText } from '../../scripts/ai'
+  import {
+    ask,
+    cached,
+    copyText,
+    errorText,
+    getArticleRoot,
+    getArticleText,
+    hashText,
+    restoreBlocks,
+    rewriteBlocks
+  } from '../../scripts/ai'
   import type { AiMeta, HistoryItem } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const TLDR_PROMPT =
     '请用恰好三句中文总结这篇文章，帮助读者判断是否值得阅读。只依据文章内容，保留重要的限定条件；输出纯文本，不要标题、列表或 Markdown。'
 
-  type Failure = { type: 'tldr' } | { type: 'ask'; question: string; wrap: HTMLElement | null }
+  type Failure =
+    | { type: 'tldr' }
+    | { type: 'ask'; question: string; wrap: HTMLElement | null }
+    | { type: 'share' }
 
   class PostAiTools extends HTMLElement {
     private panel!: HTMLElement
     private panelTitle!: HTMLElement
     private out!: HTMLElement
     private thread!: HTMLElement
+    private shareEl!: HTMLElement
+    private shareOut!: HTMLTextAreaElement
+    private shareCopy!: HTMLButtonElement
     private form!: HTMLFormElement
     private input!: HTMLInputElement
     private submit!: HTMLButtonElement
     private status!: HTMLElement
+    private barStatus!: HTMLElement
     private note!: HTMLElement
     private resetBtn!: HTMLButtonElement
     private stopBtn!: HTMLButtonElement
     private retryBtn!: HTMLButtonElement
     private badge!: HTMLElement
+    private translateSel: HTMLSelectElement | null = null
     private triggers: HTMLButtonElement[] = []
+    private tabs: HTMLButtonElement[] = []
     private lastTrigger: HTMLButtonElement | null = null
     private history: HistoryItem[] = []
-    private mode: 'tldr' | 'ask' = 'tldr'
+    private mode: 'tldr' | 'ask' | 'share' = 'tldr'
     private busy = false
     private controller: AbortController | null = null
     private seq = 0
     private articleText: string | null = null
     private failure: Failure | null = null
     private activeAsk: { question: string; wrap: HTMLElement | null } | null = null
+    private shareText: Record<string, string> = {}
+    private fmt = 'x'
+    private translateController: AbortController | null = null
+    private translateSeq = 0
 
     connectedCallback() {
       if (this.dataset.ready === '1') return
@@ -417,15 +646,21 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.panelTitle = this.querySelector<HTMLElement>('[data-panel-title]')!
       this.out = this.querySelector<HTMLElement>('[data-out]')!
       this.thread = this.querySelector<HTMLElement>('[data-thread]')!
+      this.shareEl = this.querySelector<HTMLElement>('[data-share]')!
+      this.shareOut = this.querySelector<HTMLTextAreaElement>('[data-share-out]')!
+      this.shareCopy = this.querySelector<HTMLButtonElement>('[data-share-copy]')!
       this.form = this.querySelector<HTMLFormElement>('[data-form]')!
       this.input = this.querySelector<HTMLInputElement>('[data-input]')!
       this.submit = this.querySelector<HTMLButtonElement>('[data-submit]')!
       this.status = this.querySelector<HTMLElement>('[data-status]')!
+      this.barStatus = this.querySelector<HTMLElement>('[data-bar-status]')!
       this.note = this.querySelector<HTMLElement>('[data-note]')!
       this.resetBtn = this.querySelector<HTMLButtonElement>('[data-reset]')!
       this.stopBtn = this.querySelector<HTMLButtonElement>('[data-stop]')!
       this.retryBtn = this.querySelector<HTMLButtonElement>('[data-retry]')!
       this.badge = this.querySelector<HTMLElement>('[data-badge]')!
+      this.tabs = [...this.querySelectorAll<HTMLButtonElement>('[data-fmt]')]
+      this.translateSel = this.querySelector<HTMLSelectElement>('[data-translate]')
       this.triggers = [...this.querySelectorAll<HTMLButtonElement>('[data-act]')]
       if (!this.panel.id) {
         this.panel.id = `pai-panel-${Math.random().toString(36).slice(2, 8)}`
@@ -439,7 +674,21 @@ const aiConfig = defineAiConfig(Astro.props.config)
           const act = button.dataset.act
           if (act === 'tldr') void this.tldr()
           if (act === 'ask') this.openAsk()
+          if (act === 'share') void this.shareDraft()
         })
+      })
+      this.tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          this.fmt = tab.dataset.fmt || 'x'
+          this.renderShare()
+        })
+      })
+      this.shareCopy.addEventListener('click', () => {
+        if (!this.shareOut.value) return
+        void copyText(this.shareOut.value, this.shareCopy)
+      })
+      this.translateSel?.addEventListener('change', () => {
+        void this.translatePost(this.translateSel?.value || '')
       })
       this.querySelector<HTMLButtonElement>('[data-close]')!.addEventListener('click', () =>
         this.closePanel()
@@ -485,6 +734,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.status.classList.toggle('is-error', isError)
     }
 
+    private setBarStatus(message: string, isError = false) {
+      this.barStatus.textContent = message
+      this.barStatus.classList.toggle('is-error', isError)
+    }
+
     private maxTokens(value: string | undefined, fallback: number): number {
       const parsed = Number(value)
       return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
@@ -516,27 +770,30 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
     private article(): string {
       if (this.articleText !== null) return this.articleText
-      const root = document.querySelector<HTMLElement>('#content')
-      const body = (root?.innerText || '').trim()
+      const root = getArticleRoot()
+      const body = getArticleText(root, 30000)
       const title = (this.dataset.title || '').trim()
       const text = [title ? `# ${title}` : '', body].filter(Boolean).join('\n\n')
       this.articleText = text.slice(0, 30000)
       return this.articleText
     }
 
-    private show(mode: 'tldr' | 'ask', label: string) {
+    private show(mode: 'tldr' | 'ask' | 'share', label: string) {
       this.mode = mode
       this.panel.hidden = false
       this.panelTitle.textContent = label
       this.form.hidden = mode !== 'ask'
       this.thread.hidden = mode !== 'ask'
-      this.out.hidden = mode === 'ask'
+      this.out.hidden = mode !== 'tldr'
+      this.shareEl.hidden = mode !== 'share'
       this.resetBtn.hidden = mode !== 'ask' || this.history.length === 0
       this.note.textContent =
         mode === 'ask'
           ? `仅依据本文回答，以「${this.dataset.author}」的口吻生成。`
-          : '仅依据本文内容生成，请以原文为准。'
-      if (mode === 'tldr') this.setStatus('')
+          : mode === 'share'
+            ? '依据本文生成中文分享文案，发布前请自行调整。'
+            : '仅依据本文内容生成，请以原文为准。'
+      if (mode === 'tldr' || mode === 'share') this.setStatus('')
       this.syncTriggerState()
     }
 
@@ -548,6 +805,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.activeAsk = null
       this.out.setAttribute('aria-busy', 'false')
       this.thread.setAttribute('aria-busy', 'false')
+      this.shareOut.setAttribute('aria-busy', 'false')
       this.out.classList.remove('is-streaming')
       this.thread
         .querySelectorAll<HTMLElement>('.is-streaming')
@@ -563,7 +821,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
       const failure: Failure =
         this.mode === 'ask' && this.activeAsk
           ? { type: 'ask', question: this.activeAsk.question, wrap: this.activeAsk.wrap }
-          : { type: 'tldr' }
+          : this.mode === 'share'
+            ? { type: 'share' }
+            : { type: 'tldr' }
       this.cancelActive()
       this.setFailure(failure)
       this.setStatus('已停止。')
@@ -577,6 +837,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.setFailure(null)
       if (failure.type === 'tldr') {
         void this.tldr()
+      } else if (failure.type === 'share') {
+        void this.shareDraft()
       } else {
         void this.askAuthor(failure.question, { wrap: failure.wrap })
       }
@@ -588,6 +850,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.setBusy(true)
       this.seq += 1
       if (this.mode === 'tldr') this.out.setAttribute('aria-busy', 'true')
+      else if (this.mode === 'share') this.shareOut.setAttribute('aria-busy', 'true')
       else this.thread.setAttribute('aria-busy', 'true')
       if (!this.panel.hidden) requestAnimationFrame(() => this.stopBtn.focus())
       return { runId: this.seq, signal: this.controller.signal }
@@ -763,6 +1026,149 @@ const aiConfig = defineAiConfig(Astro.props.config)
             if (this.failure) this.retryBtn.focus()
             else this.input.focus()
           }
+        }
+      }
+    }
+
+    private renderShare() {
+      for (const tab of this.tabs) {
+        tab.setAttribute('aria-selected', String(tab.dataset.fmt === this.fmt))
+      }
+      const value = this.shareText[this.fmt] || ''
+      this.shareOut.value = value
+    }
+
+    private async shareDraft() {
+      this.cancelActive()
+      this.setFailure(null)
+      this.show('share', '分享文案')
+      const text = this.article()
+      if (!text) {
+        this.setStatus('没有找到文章正文。', true)
+        return
+      }
+      this.shareText = {}
+      this.renderShare()
+      this.setStatus('正在生成分享文案…')
+      const { runId, signal } = this.newRun()
+      const maxTokens = this.maxTokens(this.dataset.maxTokensShare, defaultAiConfig.maxTokens.share)
+      const url = location.href
+      const key = 'share:v2:' + hashText(`${maxTokens}:${url}:${text}`)
+      const prompt = `请以本文作者的第一人称口吻，为这篇文章写三种中文分享文案，返回 JSON {"x": string, "thread": string, "linkedin": string}。"x"：一条不超过 260 个字符的短帖，直白、不加话题标签，结尾附上链接 ${url}。"thread"：4 到 6 条短帖，用空行分隔并编号，第一条要能吸引读者，最后一条附上链接。"linkedin"：80 到 120 字的段落，不用 emoji，结尾附上链接。只依据文章内容，不要夸张宣传语，不要编造文中没有的信息。`
+
+      try {
+        const result = await cached(key, () =>
+          ask(prompt, text, {
+            endpoint: this.dataset.endpoint || undefined,
+            maxTokens,
+            json: true,
+            signal,
+            onMeta: (meta: AiMeta) => {
+              if (runId !== this.seq) return
+              this.setMeta(meta)
+            }
+          })
+        )
+        if (runId !== this.seq) return
+        const record = result && typeof result === 'object' ? (result as Record<string, unknown>) : null
+        if (!record) throw { code: 'bad_json' }
+        const next: Record<string, string> = {}
+        for (const fmt of ['x', 'thread', 'linkedin']) {
+          const value = record[fmt]
+          next[fmt] = typeof value === 'string' ? value.trim() : ''
+        }
+        if (!next.x && !next.thread && !next.linkedin) throw { code: 'bad_json' }
+        this.shareText = next
+        this.renderShare()
+        this.setStatus('')
+      } catch (error) {
+        if (runId !== this.seq) return
+        if (error && typeof error === 'object' && (error as { code?: string }).code === 'aborted') {
+          this.setStatus('已停止。')
+        } else {
+          this.setStatus(errorText(error), true)
+        }
+        this.shareText = {}
+        this.renderShare()
+        this.setFailure({ type: 'share' })
+      } finally {
+        if (runId === this.seq) {
+          this.shareOut.setAttribute('aria-busy', 'false')
+          this.setBusy(false)
+          this.controller = null
+          if (!this.panel.hidden) {
+            if (this.failure) this.retryBtn.focus()
+            else this.shareCopy.focus()
+          }
+        }
+      }
+    }
+
+    private syncTranslateSelect() {
+      if (!this.translateSel) return
+      const root = getArticleRoot()
+      if (!root || root.dataset.rewritten !== 'translate') {
+        this.translateSel.value = ''
+      }
+    }
+
+    private async translatePost(code: string) {
+      this.translateSeq += 1
+      const seq = this.translateSeq
+      this.translateController?.abort()
+      this.translateController = null
+      const root = getArticleRoot()
+      if (!root) {
+        this.setBarStatus('没有找到文章正文。', true)
+        this.syncTranslateSelect()
+        return
+      }
+      if (!code) {
+        restoreBlocks(root)
+        this.setBarStatus('')
+        this.syncTranslateSelect()
+        return
+      }
+      const language = defaultAiConfig.languages.find((item) => item.code === code)
+      const label = language?.label || code
+      const controller = new AbortController()
+      this.translateController = controller
+      if (root.dataset.original || root.dataset.rewritten) restoreBlocks(root)
+      this.setBarStatus(`正在翻译为${label}…`)
+      try {
+        await rewriteBlocks(
+          root,
+          `Translate each block into the language with BCP 47 code "${code}". Natural, faithful, same register. Keep names, numbers and code untranslated.`,
+          (done, total) => {
+            if (seq !== this.translateSeq) return
+            this.setBarStatus(`正在翻译为${label}… ${done}/${total}`)
+          },
+          {
+            endpoint: this.dataset.endpoint || undefined,
+            maxTokens: this.maxTokens(
+              this.dataset.maxTokensTranslate,
+              defaultAiConfig.maxTokens.translate
+            ),
+            signal: controller.signal,
+            onMeta: (meta: AiMeta) => {
+              if (seq === this.translateSeq) this.setMeta(meta)
+            }
+          }
+        )
+        if (seq !== this.translateSeq) return
+        root.dataset.rewritten = 'translate'
+        this.setBarStatus(`已翻译为${label}，选择「原文」可恢复。`)
+      } catch (error) {
+        if (seq !== this.translateSeq) return
+        if (error && typeof error === 'object' && (error as { code?: string }).code === 'aborted') {
+          return
+        }
+        restoreBlocks(root)
+        this.setBarStatus(errorText(error), true)
+      } finally {
+        if (seq === this.translateSeq) {
+          this.translateController = null
+          this.syncTranslateSelect()
         }
       }
     }

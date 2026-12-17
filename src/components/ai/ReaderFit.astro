@@ -1,0 +1,309 @@
+---
+import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+
+interface Props {
+  config?: AiConfigOverrides
+}
+
+const aiConfig = defineAiConfig(Astro.props.config)
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const indexUrl = `${base}/llms.txt`
+---
+
+<reader-fit
+  class='pai-aside pai-fit'
+  data-index={indexUrl}
+  data-endpoint={aiConfig.endpoint}
+  data-max-tokens={aiConfig.maxTokens.readerFit}
+  data-ai-ui
+>
+  <div class='pai-aside-head'>
+    <h3 class='pai-aside-title'>找到适合你的三篇文章</h3>
+    <span class='pai-fit-tag'>AI</span>
+  </div>
+  <p class='pai-aside-note'>说说你最近在做什么，我会从全站文章中挑出三篇最可能有帮助的，并为每篇说明理由。</p>
+  <form class='pai-fit-form' data-fit-form>
+    <label class='pai-fit-label' for='pai-fit-input'>你最近在做什么？</label>
+    <div class='pai-fit-row'>
+      <input
+        class='pai-fit-input'
+        id='pai-fit-input'
+        data-fit-input
+        type='text'
+        name='about'
+        maxlength='200'
+        autocomplete='off'
+        placeholder='例如：想给 Hugo 博客加搜索'
+        required
+      />
+      <button type='submit' class='pai-fit-send' data-fit-submit>挑选</button>
+    </div>
+  </form>
+  <ul class='pai-list' data-fit-list hidden></ul>
+  <p class='pai-aside-status' data-fit-status role='status' aria-live='polite'></p>
+</reader-fit>
+
+<style is:global>
+  .pai-aside,
+  .pai-fit {
+    margin-top: 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid hsl(var(--border) / 1);
+    border-radius: calc(var(--radius, 0.5rem) + 2px);
+    background: hsl(var(--background) / 1);
+  }
+  .pai-fit [hidden] {
+    display: none !important;
+  }
+  .pai-aside-title {
+    margin: 0 0 0.4rem;
+    color: hsl(var(--foreground) / 1);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .pai-aside-note {
+    margin: 0 0 0.75rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+    line-height: 1.6;
+  }
+  .pai-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0.9rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pai-list-item {
+    margin: 0;
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+  .pai-list-link {
+    color: hsl(var(--primary) / 1);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .pai-list-why {
+    display: block;
+    margin-top: 0.2rem;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.8rem;
+  }
+  .pai-aside-status {
+    margin: 0.6rem 0 0;
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+  .pai-aside-status:empty {
+    display: none;
+  }
+  .pai-aside-status.is-error {
+    color: hsl(0 72% 42%);
+  }
+  .dark .pai-aside-status.is-error {
+    color: hsl(0 80% 72%);
+  }
+  .pai-aside-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.4rem;
+  }
+  .pai-aside-head .pai-aside-title {
+    margin: 0;
+  }
+  .pai-fit-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 1.35rem;
+    padding: 0 0.45rem;
+    border: 1px solid hsl(var(--primary) / 0.3);
+    border-radius: 999px;
+    background: hsl(var(--primary) / 0.1);
+    color: hsl(var(--primary) / 1);
+    color: color-mix(in srgb, hsl(var(--primary) / 1) 78%, hsl(var(--foreground) / 1));
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+  }
+  .pai-fit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .pai-fit-label {
+    color: hsl(var(--muted-foreground) / 1);
+    font-size: 0.78rem;
+    font-weight: 500;
+  }
+  .pai-fit-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .pai-fit-input {
+    flex: 1;
+    min-width: 12rem;
+    height: 2.2rem;
+    padding: 0 0.7rem;
+    border: 1px solid hsl(var(--input) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--background) / 1);
+    color: hsl(var(--foreground) / 1);
+    font-size: 0.85rem;
+  }
+  .pai-fit-input::placeholder {
+    color: hsl(var(--muted-foreground) / 0.8);
+  }
+  .pai-fit-send {
+    height: 2.2rem;
+    padding: 0 0.9rem;
+    border: 1px solid hsl(var(--foreground) / 1);
+    border-radius: var(--radius, 0.5rem);
+    background: hsl(var(--foreground) / 1);
+    color: hsl(var(--background) / 1);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.18s ease;
+  }
+  .pai-fit-send:hover {
+    opacity: 0.85;
+  }
+  .pai-fit-send:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pai-fit-send {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import { ask, errorText } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
+
+  const PROMPT =
+    '一位读者说明了自己最近在做什么。请从博客文章索引中挑选三篇对这位读者最有帮助的文章。返回 JSON {"picks":[{"title":string,"url":string,"why":string}],"note":string}。url 必须原样来自索引；why 用一句中文说明推荐理由并提到读者的处境；如果确实没有很合适的文章，note 用一句中文说明，否则为空字符串。'
+
+  function pathOf(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null
+    const value = raw.trim()
+    if (!value) return null
+    try {
+      const url = new URL(value, location.origin)
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+      return url.pathname + url.search + url.hash
+    } catch {
+      return null
+    }
+  }
+
+  class ReaderFit extends HTMLElement {
+    connectedCallback() {
+      if (this.dataset.ready === '1') return
+      this.dataset.ready = '1'
+      const form = this.querySelector<HTMLFormElement>('[data-fit-form]')!
+      const input = this.querySelector<HTMLInputElement>('[data-fit-input]')!
+      const submit = this.querySelector<HTMLButtonElement>('[data-fit-submit]')!
+      const list = this.querySelector<HTMLElement>('[data-fit-list]')!
+      const status = this.querySelector<HTMLElement>('[data-fit-status]')!
+      let controller: AbortController | null = null
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        const about = input.value.trim()
+        if (!about) return
+        controller?.abort()
+        controller = new AbortController()
+        submit.disabled = true
+        status.classList.remove('is-error')
+        status.textContent = '正在读取文章目录…'
+        try {
+          const indexResponse = await fetch(this.dataset.index || '/llms.txt', {
+            signal: controller.signal
+          })
+          if (!indexResponse.ok) throw { code: 'network' }
+          const index = (await indexResponse.text()).slice(0, 20000)
+          status.textContent = '正在挑选文章…'
+          const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.readerFit
+          const res = await ask(
+            PROMPT,
+            { reader: about, index },
+            {
+              endpoint: this.dataset.endpoint || undefined,
+              json: true,
+              maxTokens,
+              signal: controller.signal
+            }
+          )
+          const seen = new Set<string>()
+          const picks = (Array.isArray(res?.picks) ? res.picks : [])
+            .map((pick: any) => ({
+              title: typeof pick?.title === 'string' ? pick.title.trim() : '',
+              url: pathOf(pick?.url),
+              why: typeof pick?.why === 'string' ? pick.why.trim() : ''
+            }))
+            .filter((pick: { title: string; url: string | null; why: string }) => {
+              if (!pick.url || !pick.title) return false
+              if (seen.has(pick.url)) return false
+              seen.add(pick.url)
+              return true
+            })
+            .slice(0, 3)
+
+          list.replaceChildren(
+            ...picks.map((pick: { title: string; url: string | null; why: string }) => {
+              const item = document.createElement('li')
+              item.className = 'pai-list-item'
+              const link = document.createElement('a')
+              link.className = 'pai-list-link'
+              link.href = pick.url || '/'
+              link.textContent = pick.title
+              item.appendChild(link)
+              if (pick.why) {
+                const why = document.createElement('span')
+                why.className = 'pai-list-why'
+                why.textContent = pick.why
+                item.appendChild(why)
+              }
+              return item
+            })
+          )
+          list.hidden = picks.length === 0
+          status.textContent =
+            typeof res?.note === 'string' && res.note.trim()
+              ? res.note.trim()
+              : picks.length
+                ? ''
+                : '暂时没有找到特别合适的文章，换个描述试试。'
+        } catch (error) {
+          if (error && typeof error === 'object' && (error as { name?: string }).name === 'AbortError') {
+            return
+          }
+          if (error && typeof error === 'object' && (error as { code?: string }).code === 'aborted') {
+            return
+          }
+          status.textContent = errorText(error)
+          status.classList.add('is-error')
+        } finally {
+          submit.disabled = false
+        }
+      })
+    }
+  }
+
+  if (!customElements.get('reader-fit')) {
+    customElements.define('reader-fit', ReaderFit)
+  }
+</script>

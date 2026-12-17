@@ -192,7 +192,8 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
    ```
 
 6. 浏览器验证（文章页 `/blog/storage-protocols/` 与问博客弹窗）：
-   - 三项功能真实流式正常；问作者多轮、问博客显示参考来源；
+   - TL;DR、问作者、问博客、分享文案、原地翻译（切换原文恢复）、划词解释、代码解释真实可用；问作者多轮、问博客显示参考来源；首页读者方向推荐正常；frontmatter 开启 `ai.quiz` 后测验可判分、`ai.readNext` 下推荐三篇；
+   - 写作脚本可在本地用 `npm run ai:meta -- --dry` / `npm run ai:alt -- --dry` 验证（`.ai-cache/` 忽略且不含 key）；
    - 生成中点「停止生成」立即中断并显示「已停止。」，点「重试」成功且不重复用户消息；
    - 失败/超时/限流场景显示中文错误提示与「重试」按钮，不泄露上游错误 body/key（可在 staging 临时设 `UPSTREAM_TIMEOUT_MS=1000` 或临时错误模型/key 触发；`/api/ai/chat` 返回 `{error:{code,message}}` 或 SSE `error` 事件）；
    - DevTools Network 仅同源 `/api/ai/chat`，无 `Authorization`/key；
@@ -210,7 +211,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
    ```
 
 3. 评审 diff（确认无 `.dev.vars`、无真实 key、无无关文件）并合并 `feat/astro-ai` → `main`；push `main` 触发 `deploy.yml` 原地更新生产 Worker `blog-zh`（保留现有自定义域/路由）。也可在授权下本地部署 `npx --yes wrangler@4 deploy --config wrangler.jsonc`。
-4. 上线后验证：`curl -s https://al7ex.top/api/ai/health` 返回 `mode: "live", configured: true, model: "<模型>"`；浏览器实测 `https://al7ex.top/blog/storage-protocols/` 三项功能、停止/重试、移动端弹窗、亮暗主题；确认静态页面、`/llms.txt`、Pagefind 正常。
+4. 上线后验证：`curl -s https://al7ex.top/api/ai/health` 返回 `mode: "live", configured: true, model: "<模型>"`；浏览器实测 `https://al7ex.top/blog/storage-protocols/` 的 AI 功能（TL;DR/问作者/问博客/分享/翻译/划词解释/代码解释等）、停止/重试、移动端弹窗、亮暗主题；确认静态页面、`/llms.txt`、Pagefind 正常。
 5. 回滚：`npx --yes wrangler@4 rollback --config wrangler.jsonc` 或 Cloudflare Deployments 回滚上一版本；配置问题则在 `main` 上回退 `wrangler.jsonc` 提交后重新部署（不要 force push）。若只是 provider/key 问题：修正 Worker secret 或切换 `OPENAI_MODEL`/`OPENAI_JSON_MODE` 后重新 `wrangler deploy`；不要删除 Worker。
 
 ## 7. 错误码与排查
@@ -233,7 +234,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 已完成并验证：
 
-- `astro-pure-ai` 仓库已推送 `main`（`962b7f4` 已同步实测 `the-llm-api` VPC Service、`https://api.llm.ustc.edu.cn/v1`、`deepseek-flash` 示例配置）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
+- `astro-pure-ai` 仓库已推送 `main`（`5e2c2e0` 已同步实测 `the-llm-api` VPC Service、`https://api.llm.ustc.edu.cn/v1`、`deepseek-flash` 示例配置，并包含本轮扩展组件/Worker/写作脚本改动）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
 - 临时 Cloudflare 探测工作流/脚本已清除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`。
 - Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（`/data/.env` 第二个 key，未回显、未入库），`deploy-staging.yml` 已同步为 staging Worker secret。run76 经 `the-llm-api` VPC Service 实测 token2：`POST https://api.llm.ustc.edu.cn/v1/chat/completions`（model `deepseek-flash`，非流式）HTTP 200、`GET /v1/models` HTTP 200（模型列表包含 `deepseek-flash`）。证据 `evidence/vpc/run76`。
 - `the-llm-api`（service_id `01a2814e-002d-7351-ad7b-1abd5e721302`）最新配置已生效：host `api.llm.ustc.edu.cn`，http/80 + https/443，TLS `verify_full`，updated_at `2026-12-17T00:49:44Z`，经 tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`。另一 Service `llm-api`（`01a28148-db5f-7cc0-a305-d09c1290ea90`，127.0.0.1:8790 HTTP）不再用于 staging。
@@ -242,13 +243,14 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
   - `GET /api/ai/health` → 200 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`；
   - `POST /api/ai/chat` SSE 对话 → 200 `text/event-stream`，`meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`；
   - 三句话摘要（TLDR payload）与问作者（author persona payload）SSE → 均 200，live SSE 完整返回；
-  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；现已把 `maxTokens` 集中到 `src/ai.config.ts`（`maxTokens.tldr` 600、`maxTokens.author` 700、`maxTokens.askBlog` 700，可通过 `defaultAiConfig` 或组件 `config` prop 在 Worker 上限 1024 内向上调整），并用 `maxTokens` 600 实测摘要完整三句输出。证据 `evidence/vpc/live2/`。
+  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；现已把全部 `maxTokens` 集中到 `src/ai.config.ts`（tldr 600、author 700、askBlog 700、share 1200、translate 4000、explainSelection 400、explainCode 500、quiz 1200、readNext 700、readerFit 700，可通过 `defaultAiConfig` 或组件 `config` prop 在 Worker 上限 4096 内调整；`languages` 默认 7 种并可覆盖），并用 `maxTokens` 600 实测摘要完整三句输出。证据 `evidence/vpc/live2/`。
+- 扩展功能（本轮）：`src/ai.config.ts` 增加 `languages`（en/zh-Hans/es/ja/de/fr/pt-BR）与 10 项 `maxTokens`；`ai.ts` 增加 `parseJsonLoose`/`sanitizeHtml`/`rewriteBlocks`/`restoreBlocks`/`getArticleText`/`copyText`；`PostAiTools` 增加分享草稿（X/Thread/LinkedIn）与原地翻译（语言下拉，分批 6000 HTML 字符，失败/原文恢复）；新增 `ReadNext`/`ReaderFit`/`ExplainSelection`/`CodeExplain`/`Quiz` 组件；`content.config.ts` 与 `BlogPost.astro` 增加 frontmatter `ai` 开关与 `takeaways` 要点速览；首页新增 `ReaderFit`；新增 `scripts/lib.mjs`、`ai-meta.mjs`、`ai-alt.mjs`（`.ai-cache/` 已忽略）；Worker `maxTokens` 上限提升为 4096 并支持解析围栏 JSON。单测 66 项全过，`pnpm build`（astro-pure check + astro check + astro build）0 error/0 warning；插件 `astro-pure-ai` `main` 与 `blog-zh` `feat/astro-ai` 同步更新并推送 staging 验证（详见 `AI_INTEGRATION.md` 当前状态与 `evidence/vpc/`）。
 - 本地无 key 真实验证（Round 4）：`wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 live health、非流式、流式 SSE 与浏览器三项功能；证据 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
 - 临时诊断 Worker 已清理（workflow cleanup 成功）；所有日志/仓库/文档均未包含 key 值。
 
 剩余事项：
 
-1. **生产上线未进行**：`main` 保持基线未动；正式上线前请按第 5 节做浏览器三项功能验证（本轮仅用 curl 验证 SSE 接口），确认后再按第 6 节合并上线。
+1. **生产上线未进行**：`main` 保持基线未动；正式上线前请按第 5 节做浏览器全功能验证（含新增翻译/分享/解释/推荐/测验与写作脚本实测），确认后再按第 6 节合并上线。
 
 ## 9. 安全提醒
 
@@ -257,3 +259,12 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 - Worker 错误映射不返回上游 body/key；客户端只按 code 显示固定中文文案。
 - 上游 SSE keepalive 注释被 Worker 忽略；慢速长流只要持续有 chunk/keepalive 就不会被空闲超时误杀；客户端断开/停止会 abort 上游。
 - `OPENAI_AUTH_MODE=none` 仅用于无 key 本地/匿名测试或自托管无鉴权端点，**不是生产默认**；生产真实 provider 保持 `bearer` + Worker secret，勿在生产/staging `wrangler*.jsonc` 设 `none`。第三方匿名端点无 SLA、严格限流（实测每 IP/模型每年 1 次，429 按 `retry-after` 或换模型），只发公开内容/无害提示，不要发送隐私信息。
+
+
+## 10. 新增功能与写作脚本核对（本轮）
+
+- 单测：config 4 + worker 33 + client 19 + scripts 10 = 66 项 PASS（`node --experimental-strip-types` / `node scripts/ai-scripts-unit-test.mjs`，无真实 key）；`scripts/ai-scripts-unit-test.mjs` 起临时本地 mock 上游验证 `ai:meta --dry` / `ai:alt --dry` 并清理 `.ai-cache` 新文件。
+- 构建：`npx --yes pnpm@10 build` 通过（Astro check 0 errors / 0 warnings）。
+- 组件 DATA 属性：`PostAiTools` 根含 `data-max-tokens-share`/`data-max-tokens-translate`/`data-endpoint`；`ReadNext`/`ReaderFit` 读 `data-index`（`/llms.txt`）；`Quiz` 默认不渲染（`ai.quiz: true` 才渲染）；`CodeExplain`/`ExplainSelection` 由 bottom slot 挂载；首页含 `reader-fit`。
+- staging 验证：health 应为 live/configured/`deepseek-flash`/`vpc:true`；文章 HTML 含 `data-act="share"`、`data-translate` 选项与 `read-next`/`code-explain`/`explain-selection` 标记；真实 `/api/ai/chat` 应覆盖翻译 `{blocks:[...]}` 同数量返回、分享、测验、推荐、读者方向推荐与流式解释（注意每 IP 20 次/60 秒限流；`deepseek-flash` reasoning tokens 与 `maxTokens` 4096 上限，若截断需调整批次/提示并记录）。
+- 写作脚本：`--dry` 不改文件；无 key 时 `requireKey` 打印固定提示并 exit 1；缓存不写 key、错误不回显上游 body。`ai:alt` 只处理本地图片，运行前确认上游可信。

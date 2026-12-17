@@ -5,7 +5,24 @@ assert.equal(defaultAiConfig.endpoint, '/api/ai/chat')
 assert.ok(defaultAiConfig.siteName.length > 0)
 assert.ok(defaultAiConfig.author.name.length > 0)
 assert.ok(defaultAiConfig.author.persona.length > 0)
-assert.deepEqual(defaultAiConfig.maxTokens, { tldr: 600, author: 700, askBlog: 700 })
+assert.deepEqual(defaultAiConfig.maxTokens, {
+  tldr: 600,
+  author: 700,
+  askBlog: 700,
+  share: 1200,
+  translate: 4000,
+  explainSelection: 400,
+  explainCode: 500,
+  quiz: 1200,
+  readNext: 700,
+  readerFit: 700
+})
+assert.equal(defaultAiConfig.languages.length, 7)
+assert.deepEqual(
+  defaultAiConfig.languages.map((language) => language.code),
+  ['en', 'zh-Hans', 'es', 'ja', 'de', 'fr', 'pt-BR']
+)
+assert.equal(defaultAiConfig.languages.find((language) => language.code === 'zh-Hans').label, '中文')
 
 const custom = defineAiConfig({
   siteName: 'Example Blog',
@@ -16,15 +33,46 @@ assert.equal(custom.author.name, 'Example Author')
 assert.equal(custom.author.persona, defaultAiConfig.author.persona)
 assert.equal(custom.endpoint, '/api/ai/chat')
 assert.deepEqual(custom.maxTokens, defaultAiConfig.maxTokens)
+assert.deepEqual(custom.languages, defaultAiConfig.languages)
+console.log('PASS ai.config defaults and partial overrides')
 
 const partial = defineAiConfig({ siteName: undefined, endpoint: '/custom/chat' })
 assert.equal(partial.siteName, defaultAiConfig.siteName)
 assert.equal(partial.endpoint, '/custom/chat')
 assert.deepEqual(partial.maxTokens, defaultAiConfig.maxTokens)
+console.log('PASS ai.config keeps defaults for undefined overrides')
 
-const raised = defineAiConfig({ maxTokens: { tldr: 1024, askBlog: 900 } })
+const raised = defineAiConfig({
+  maxTokens: {
+    tldr: 1024,
+    askBlog: 900,
+    share: 1100,
+    translate: 3500,
+    explainSelection: 300,
+    explainCode: 450,
+    quiz: 1000,
+    readNext: 650,
+    readerFit: 620
+  }
+})
 assert.equal(raised.maxTokens.tldr, 1024)
 assert.equal(raised.maxTokens.author, defaultAiConfig.maxTokens.author)
 assert.equal(raised.maxTokens.askBlog, 900)
+assert.equal(raised.maxTokens.share, 1100)
+assert.equal(raised.maxTokens.translate, 3500)
+assert.equal(raised.maxTokens.explainSelection, 300)
+assert.equal(raised.maxTokens.explainCode, 450)
+assert.equal(raised.maxTokens.quiz, 1000)
+assert.equal(raised.maxTokens.readNext, 650)
+assert.equal(raised.maxTokens.readerFit, 620)
+console.log('PASS ai.config partial maxTokens overrides keep other defaults')
 
-console.log('PASS ai.config defaults and overrides')
+const customLanguages = [{ code: 'ko', label: '한국어' }]
+const languageOverride = defineAiConfig({ languages: customLanguages })
+assert.deepEqual(languageOverride.languages, customLanguages)
+assert.notEqual(languageOverride.languages, customLanguages)
+assert.notEqual(languageOverride.languages[0], customLanguages[0])
+languageOverride.languages[0].label = 'changed'
+assert.equal(customLanguages[0].label, '한국어')
+assert.equal(defineAiConfig().languages[0].label, defaultAiConfig.languages[0].label)
+console.log('PASS ai.config languages override and clone isolation')

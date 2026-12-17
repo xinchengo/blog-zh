@@ -19,6 +19,13 @@ export type AskOptions = {
   endpoint?: string
 }
 
+export type RewriteOptions = {
+  endpoint?: string
+  maxTokens?: number
+  signal?: AbortSignal
+  onMeta?: (meta: AiMeta) => void
+}
+
 type ApiErrorBody = { error?: { code?: string; message?: string } }
 type JsonResponseBody = {
   text?: string
@@ -99,6 +106,13 @@ async function readJsonBody(response: Response): Promise<unknown> {
   }
 }
 
+export function parseJsonLoose(text: string): unknown {
+  const trimmed = text.trim()
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
+  const candidate = fenced ? fenced[1].trim() : trimmed
+  return JSON.parse(candidate)
+}
+
 export async function ask(prompt: string, input?: unknown, options: AskOptions = {}): Promise<any> {
   const wantsStream = typeof options.stream === 'function'
   const endpoint = options.endpoint || defaultAiConfig.endpoint
@@ -143,7 +157,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
     if (!options.json) return text
     if (data.json !== undefined) return data.json
     try {
-      return JSON.parse(text)
+      return parseJsonLoose(text)
     } catch {
       throw new AiError('bad_json')
     }
@@ -249,7 +263,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
   if (!fullText) throw new AiError('empty_response')
   if (!options.json) return fullText
   try {
-    return JSON.parse(fullText)
+    return parseJsonLoose(fullText)
   } catch {
     throw new AiError('bad_json')
   }
@@ -275,4 +289,209 @@ export function hashText(text: string): string {
     hash = Math.imul(hash, 16777619)
   }
   return (hash >>> 0).toString(36)
+}
+
+const BLOCKED_TAGS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'link',
+  'meta',
+  'base',
+  'form',
+  'input',
+  'button',
+  'textarea',
+  'select',
+  'style',
+  'template',
+  'noscript'
+])
+
+const UNSAFE_URL = /^\s*(?:javascript|data|vbscript):/i
+
+export function sanitizeHtml(html: string): string {
+  if (typeof document === 'undefined') {
+    return String(html)
+      .replace(
+        /<(script|iframe|object|embed|link|meta|base|form|input|button|textarea|select|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi,
+        ''
+      )
+      .replace(
+        /<(script|iframe|object|embed|link|meta|base|form|input|button|textarea|select|style|template|noscript)\b[^>]*\/?>/gi,
+        ''
+      )
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(
+        /\s(?:href|src|xlink:href|action|formaction)\s*=\s*(?:"\s*(?:javascript|data|vbscript):[^"]*"|'\s*(?:javascript|data|vbscript):[^']*'|(?:javascript|data|vbscript):[^\s>]*)/gi,
+        ''
+      )
+  }
+  const template = document.createElement('template')
+  template.innerHTML = String(html)
+  const clean = (parent: ParentNode) => {
+    for (const el of [...parent.querySelectorAll('*')]) {
+      if (BLOCKED_TAGS.has(el.tagName.toLowerCase())) {
+        el.remove()
+        continue
+      }
+      for (const attr of [...el.attributes]) {
+        const name = attr.name.toLowerCase()
+        const value = attr.value
+        if (name.startsWith('on') || name === 'srcdoc') {
+          el.removeAttribute(attr.name)
+          continue
+        }
+        if (name === 'style' && /expression\s*\(|javascript:|url\s*\(/i.test(value)) {
+          el.removeAttribute(attr.name)
+          continue
+        }
+        if (
+          (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') &&
+          UNSAFE_URL.test(value)
+        ) {
+          el.removeAttribute(attr.name)
+        }
+      }
+      clean(el)
+    }
+  }
+  clean(template.content)
+  return template.innerHTML
+}
+
+export function getArticleRoot(): HTMLElement | null {
+  if (typeof document === 'undefined') return null
+  return (
+    document.querySelector<HTMLElement>('#content') ||
+    document.querySelector<HTMLElement>('article .prose')
+  )
+}
+
+export function getArticleText(root: HTMLElement | null = getArticleRoot(), maxChars = 30000): string {
+  if (!root) return ''
+  try {
+    const html = root.dataset.original || root.innerHTML
+    const holder = document.createElement('div')
+    holder.style.position = 'absolute'
+    holder.style.left = '-9999px'
+    holder.style.top = '0'
+    holder.style.visibility = 'hidden'
+    holder.setAttribute('aria-hidden', 'true')
+    holder.innerHTML = html
+    holder.querySelectorAll('[data-ai-ui], script, style, noscript').forEach((el) => el.remove())
+    document.body.appendChild(holder)
+    const text = (holder.innerText || holder.textContent || '').trim()
+    holder.remove()
+    return text.slice(0, maxChars)
+  } catch {
+    return (root.textContent || '').trim().slice(0, maxChars)
+  }
+}
+
+// Block elements of an article that carry prose. Code and its wrappers are left alone.
+export function proseBlocks(root: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = []
+  for (const el of root.querySelectorAll<HTMLElement>(
+    'p, h2, h3, h4, li, blockquote > p, td, th, figcaption'
+  )) {
+    if (el.closest('pre, code, .no-translate, [data-ai-ui]')) continue
+    if (el.matches('li') && el.querySelector('p, li')) continue
+    if (el.querySelector('pre, [data-ai-ui]')) continue
+    if (el.matches('blockquote > p') && out.includes(el)) continue
+    if (!el.textContent || !el.textContent.trim()) continue
+    out.push(el)
+  }
+  return out
+}
+
+const REWRITE_SUFFIX =
+  ' You receive JSON {"blocks": [html, ...]}. Return JSON {"blocks": [...]} with exactly the same number of items in the same order. Keep every HTML tag, attribute, link and inline <code> exactly as given; change only the human-readable text. Do not add or remove items.'
+
+// Rewrites every prose block in place (translation or plain-English), in batches, keeping inline tags.
+export async function rewriteBlocks(
+  root: HTMLElement,
+  instruction: string,
+  onProgress?: (done: number, total: number) => void,
+  options: RewriteOptions = {}
+): Promise<void> {
+  const blocks = proseBlocks(root)
+  if (!root.dataset.original) root.dataset.original = root.innerHTML
+  if (!blocks.length) return
+  const batches: HTMLElement[][] = []
+  let cur: HTMLElement[] = []
+  let size = 0
+  for (const block of blocks) {
+    const len = block.innerHTML.length
+    if (cur.length && size + len > 6000) {
+      batches.push(cur)
+      cur = []
+      size = 0
+    }
+    cur.push(block)
+    size += len
+  }
+  if (cur.length) batches.push(cur)
+  let done = 0
+  for (const batch of batches) {
+    if (options.signal?.aborted) throw new AiError('aborted')
+    const payload = { blocks: batch.map((block) => block.innerHTML) }
+    const res = await ask(instruction + REWRITE_SUFFIX, payload, {
+      json: true,
+      maxTokens: options.maxTokens ?? defaultAiConfig.maxTokens.translate,
+      endpoint: options.endpoint,
+      signal: options.signal,
+      onMeta: options.onMeta
+    })
+    const out = Array.isArray(res?.blocks) ? res.blocks : null
+    if (!out || out.length !== batch.length) throw new AiError('bad_json')
+    batch.forEach((block, index) => {
+      block.innerHTML = sanitizeHtml(String(out[index]))
+    })
+    done += batch.length
+    onProgress?.(done, blocks.length)
+  }
+}
+
+export function restoreBlocks(root: HTMLElement): void {
+  if (root.dataset.original) {
+    root.innerHTML = root.dataset.original
+    delete root.dataset.original
+    delete root.dataset.rewritten
+    root.dispatchEvent(new CustomEvent('ai:content-restored', { bubbles: true }))
+  }
+}
+
+export async function copyText(text: string, button?: HTMLElement): Promise<boolean> {
+  let ok = false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ok = true
+    }
+  } catch {}
+  if (!ok) {
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      ok = document.execCommand('copy')
+      area.remove()
+    } catch {
+      ok = false
+    }
+  }
+  if (button) {
+    const old = button.textContent
+    button.textContent = ok ? '已复制' : '复制失败'
+    setTimeout(() => {
+      button.textContent = old
+    }, 1200)
+  }
+  return ok
 }

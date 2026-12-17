@@ -45,3 +45,6 @@ bunfig.toml
 .dev.vars.*
 
 !.dev.vars.example
+
+# AI script cache
+.ai-cache/

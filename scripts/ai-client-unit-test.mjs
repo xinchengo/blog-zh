@@ -3,7 +3,17 @@ import { register } from 'node:module'
 
 register(new URL('./ts-extension-loader.mjs', import.meta.url))
 
-const { ask, AiError, errorText, cached } = await import('../src/scripts/ai.ts')
+const {
+  ask,
+  AiError,
+  errorText,
+  cached,
+  parseJsonLoose,
+  sanitizeHtml,
+  rewriteBlocks,
+  restoreBlocks,
+  hashText
+} = await import('../src/scripts/ai.ts')
 
 const encoder = new TextEncoder()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -362,4 +372,227 @@ async function expectAiError(fn, code) {
     if (original === undefined) delete globalThis.sessionStorage
     else globalThis.sessionStorage = original
   }
+}
+
+{
+  assert.deepEqual(parseJsonLoose('{"a":1}'), { a: 1 })
+  assert.deepEqual(parseJsonLoose('```json\n{"a":[1,2]}\n```'), { a: [1, 2] })
+  assert.deepEqual(parseJsonLoose('```\n{"b":true}\n```'), { b: true })
+  assert.throws(() => parseJsonLoose('not json'))
+  console.log('PASS client parseJsonLoose handles plain and fenced JSON')
+}
+
+{
+  await withFetch(
+    async () =>
+      new Response(JSON.stringify({ text: '```json\n{"blocks":["a","b"]}\n```' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      }),
+    async () => {
+      const result = await ask('prompt', { blocks: ['a', 'b'] }, { json: true })
+      assert.deepEqual(result, { blocks: ['a', 'b'] })
+    }
+  )
+  const deltas = []
+  await withFetch(
+    async () =>
+      sseResponse([
+        block({ type: 'meta', mode: 'live', model: 'm', mock: false }),
+        block({ type: 'delta', text: '```json\n{"a":2}\n```' }),
+        block({ type: 'done', text: '```json\n{"a":2}\n```', mode: 'live', model: 'm', mock: false }),
+        'data: [DONE]\n\n'
+      ]),
+    async () => {
+      const result = await ask('prompt', null, {
+        json: true,
+        stream: (delta) => deltas.push(delta)
+      })
+      assert.deepEqual(result, { a: 2 })
+    }
+  )
+  assert.deepEqual(deltas, ['```json\n{"a":2}\n```'])
+  console.log('PASS client ask json parses fenced JSON from JSON fallback and SSE done text')
+}
+
+{
+  const dirty =
+    '<p>Hi<script>alert(1)</script><img src="javascript:alert(1)" onerror="x()"><a href="https://ok.example" title="t">link</a><a href="javascript:bad">bad</a><iframe src="https://evil.example"></iframe><span style="width:10px" onclick="y()">s</span></p>'
+  const clean = sanitizeHtml(dirty)
+  assert.ok(!clean.includes('<script'))
+  assert.ok(!clean.includes('alert(1)'))
+  assert.ok(!clean.includes('onerror'))
+  assert.ok(!clean.includes('onclick'))
+  assert.ok(!clean.includes('javascript:'))
+  assert.ok(!clean.includes('<iframe'))
+  assert.ok(clean.includes('<a href="https://ok.example" title="t">link</a>'))
+  assert.ok(clean.includes('<span style="width:10px">s</span>'))
+  assert.equal(sanitizeHtml('<p>safe</p>'), '<p>safe</p>')
+  console.log('PASS client sanitizeHtml removes active tags, handlers and javascript/data URLs')
+}
+
+{
+  const rootHtml = '<p>Hello <code>x</code></p><p>Second</p>'
+  const blocks = [
+    {
+      innerHTML: '<p>Hello <code>x</code></p>',
+      textContent: 'Hello x',
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    },
+    {
+      innerHTML: '<p>Second</p>',
+      textContent: 'Second',
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }
+  ]
+  const events = []
+  const root = {
+    innerHTML: rootHtml,
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: (event) => {
+      events.push(event)
+      return true
+    }
+  }
+  const progress = []
+  const calls = []
+  await withFetch(
+    async (url, init) => {
+      calls.push({ url: String(url), init })
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify({
+            blocks: [
+              '<p>你好 <code>x</code><script>alert(1)</script></p>',
+              '<p onclick="evil()">第二<a href="javascript:alert(1)">ok</a></p>'
+            ]
+          })
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      await rewriteBlocks(
+        root,
+        'Translate to Chinese.',
+        (done, total) => progress.push([done, total]),
+        { endpoint: '/custom/chat', maxTokens: 2048 }
+      )
+    }
+  )
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/custom/chat')
+  const sent = JSON.parse(calls[0].init.body)
+  assert.equal(sent.json, true)
+  assert.equal(sent.maxTokens, 2048)
+  assert.ok(sent.prompt.startsWith('Translate to Chinese.'))
+  assert.ok(sent.prompt.includes('same number of items'))
+  assert.deepEqual(sent.input, {
+    blocks: ['<p>Hello <code>x</code></p>', '<p>Second</p>']
+  })
+  assert.deepEqual(progress, [[2, 2]])
+  assert.equal(root.dataset.original, rootHtml)
+  assert.equal(blocks[0].innerHTML, '<p>你好 <code>x</code></p>')
+  assert.equal(blocks[1].innerHTML, '<p>第二<a>ok</a></p>')
+  assert.equal(blocks[0].innerHTML.includes('script'), false)
+  assert.equal(blocks[1].innerHTML.includes('onclick'), false)
+  assert.equal(blocks[1].innerHTML.includes('javascript:'), false)
+
+  restoreBlocks(root)
+  assert.equal(root.innerHTML, rootHtml)
+  assert.equal(root.dataset.original, undefined)
+  assert.equal(root.dataset.rewritten, undefined)
+  assert.equal(events.length, 1)
+  assert.equal(events[0].type, 'ai:content-restored')
+  assert.equal(events[0].bubbles, true)
+  restoreBlocks(root)
+  assert.equal(events.length, 1)
+  console.log('PASS rewriteBlocks sanitizes model HTML, reports progress, saves original, restoreBlocks restores and emits event')
+}
+
+{
+  const big = 'x'.repeat(4000)
+  const blocks = [0, 1, 2].map((index) => ({
+    innerHTML: `<p>${String(index)}${big}</p>`,
+    textContent: `${index}${big}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  const payloads = []
+  const progress = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      payloads.push(body.input.blocks.length)
+      const parsed = { blocks: body.input.blocks.map((html) => html.replace('>', '>译')) }
+      return new Response(
+        JSON.stringify({ text: JSON.stringify(parsed), json: parsed }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]))
+    }
+  )
+  assert.deepEqual(payloads, [1, 1, 1])
+  assert.deepEqual(progress, [
+    [1, 3],
+    [2, 3],
+    [3, 3]
+  ])
+  assert.ok(blocks.every((block) => block.innerHTML.startsWith('<p>译')))
+  console.log('PASS rewriteBlocks splits blocks larger than 6000 chars into sequential batches')
+}
+
+{
+  const blocks = [0, 1].map((index) => ({
+    innerHTML: `<p>block ${index}</p>`,
+    textContent: `block ${index}`,
+    closest: () => null,
+    matches: () => false,
+    querySelector: () => null
+  }))
+  const root = {
+    innerHTML: blocks.map((block) => block.innerHTML).join(''),
+    dataset: {},
+    querySelectorAll: () => blocks,
+    dispatchEvent: () => true
+  }
+  await withFetch(
+    async () =>
+      new Response(
+        JSON.stringify({ text: '{"blocks":["<p>only one</p>"]}', json: { blocks: ['<p>only one</p>'] } }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        }
+      ),
+    async () => {
+      await expectAiError(() => rewriteBlocks(root, 'tr'), 'bad_json')
+    }
+  )
+  assert.equal(blocks[0].innerHTML, '<p>block 0</p>')
+  console.log('PASS rewriteBlocks rejects mismatched block counts with bad_json and keeps content unchanged')
+}
+
+{
+  const first = hashText('hello world')
+  const second = hashText('hello world')
+  const other = hashText('hello worlds')
+  assert.equal(first, second)
+  assert.notEqual(first, other)
+  assert.ok(/^[a-z0-9]+$/.test(first))
+  console.log('PASS client hashText is deterministic and content-sensitive')
 }

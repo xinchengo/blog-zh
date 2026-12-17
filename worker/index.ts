@@ -30,7 +30,7 @@ const MAX_SYSTEM_CHARS = 4000
 const MAX_HISTORY_ITEMS = 8
 const MAX_HISTORY_CONTENT = 4000
 const MIN_MAX_TOKENS = 64
-const MAX_MAX_TOKENS = 1024
+const MAX_MAX_TOKENS = 4096
 const DEFAULT_MAX_TOKENS = 400
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 45000
 const MIN_UPSTREAM_TIMEOUT_MS = 50
@@ -542,6 +542,17 @@ function extractContent(payload: unknown): string | null {
   return null
 }
 
+function parseJsonText(text: string): unknown {
+  const trimmed = text.trim()
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
+  const candidate = fenced ? fenced[1].trim() : trimmed
+  try {
+    return JSON.parse(candidate)
+  } catch {
+    return undefined
+  }
+}
+
 function upstreamUrl(env: Env): string {
   const base = (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').trim().replace(/\/+$/, '')
   if (/\/chat\/completions$/i.test(base)) return base
@@ -893,10 +904,11 @@ async function handleLive(
   let parsedJson: unknown
   let hasJson = false
   if (payload.wantsJson) {
-    try {
-      parsedJson = JSON.parse(text)
+    const parsed = parseJsonText(text)
+    if (parsed !== undefined) {
+      parsedJson = parsed
       hasJson = true
-    } catch {}
+    }
   }
   return jsonResponse(
     {
@@ -1050,10 +1062,11 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
     let parsedJson: unknown
     let hasJson = false
     if (wantsJson) {
-      try {
-        parsedJson = JSON.parse(text)
+      const parsed = parseJsonText(text)
+      if (parsed !== undefined) {
+        parsedJson = parsed
         hasJson = true
-      } catch {}
+      }
     }
     return jsonResponse(
       { text, ...(hasJson ? { json: parsedJson } : {}), ...meta },
