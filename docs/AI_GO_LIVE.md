@@ -1,6 +1,6 @@
 # blog-zh AI 上线手册（staging 优先，生产需确认）
 
-适用目录：`final/blog-zh/`（本地分支 `feat/astro-ai`，基线 `5979052`，远端 `origin = https://git.lixinchen.com/xinchengo/blog-zh.git`；本地 `main` 保持不动）。独立插件仓库：`astro-pure-ai/`（本地 `main`，目标远端 `https://git.lixinchen.com/xinchengo/astro-pure-ai.git`，待用户创建）。
+适用目录：`final/blog-zh/`（本地分支 `feat/astro-ai`，基线 `5979052`，远端 `origin = https://git.lixinchen.com/xinchengo/blog-zh.git`；本地 `main` 保持不动）。独立插件仓库：`astro-pure-ai/`（本地 `main`，远端 `https://git.lixinchen.com/xinchengo/astro-pure-ai.git`，已创建并推送）。
 
 **原则**：只推特性分支与 staging，`main` 绝不直接 push/合并；生产上线必须等 staging 用真实 LLM 流式验证通过且用户明确确认。所有命令都不包含真实密钥。
 
@@ -229,15 +229,33 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 | Cloudflare API `GET .../connectivity/directory/services` 403 `code: 10000 Authentication error` | 当前 token 缺 `Connectivity Directory Read` / `Bind` / `Admin`（列出 VPC Service 至少需要 Read，绑定已有 Service 至少需要 Bind） | 给部署 token 增加对应权限（推荐 `Connectivity Directory Bind`，可按需 `Admin`）后重试 |
 | `wrangler deploy` 添加 `vpc_services` 失败（权限/认证错误） | token 缺 `Connectivity Directory Bind`（`vpc_networks` 直接绑 Tunnel 需 `Connectivity Directory Admin`） | 补权限；或先用不带 VPC binding 的配置部署 staging |
 
-## 8. 当前剩余阻塞（本地已完成部分）
+## 8. 当前状态与剩余阻塞
 
-- Forgejo token 仍是 public-only：需要用户在 Forgejo 更新 token 为含 `read:repository` + `write:repository` 的凭据并写入 `~/.netrc`（`chmod 600`）；当前未 push、未创建 `astro-pure-ai` 仓库。
-- Cloudflare 部署/写入 secret 未实际执行：需用户确认 `CLOUDFLARE_API_TOKEN`（Workers Scripts Edit）可用并配置到 Forgejo 仓库 secret；staging Worker `blog-zh-ai-staging` 尚未创建，访问域名未知。
-- 真实 LLM 本地无 key 验证已完成（Round 4）：本地 `wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 `/api/ai/health` live/configured、非流式 curl、流式 SSE（`delta`/`done`/`[DONE]`）以及浏览器三项功能真实输出（TL;DR / 问作者 / 问博客）；证据见 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
-- 真实带 key provider（staging）仍未实测：需用户提供/授权免费 provider key（推荐 OpenRouter 免费模型，备选 Cloudflare Workers AI REST 或 Gemini 免费层）；模型 ID、免费额度和 SSE/`response_format` 兼容性需在 staging 实测。
-- 匿名端点实测限制：OVHcloud 匿名配额极严格（每 IP/模型每年 1 次，`x-ratelimit-limit-year: 1`，429 的 `retry-after` 可长达约 15 天），只能换模型继续测试；无 SLA、可能随时变化。部分 thinking/特定模型在低 `max_tokens` 下仅返回 reasoning 或空 content（表现为 `empty_response`），`Olala-v1.0-translate` 实测返回上游 502；生产必须用目标 provider/模型（优先非 thinking、兼容 OpenAI）在 staging 实测通过。
-- Forgejo Actions 对 `workflow_dispatch`、`if: github.ref == 'refs/heads/main'`、`actions/checkout@v4`/`actions/cache@v4` 的兼容性以实例为准；若不可用，按本手册本地 wrangler 命令部署。
-- 生产上线必须等 staging 真实 LLM 验证通过且用户明确确认后，再合并 `main`；本地 `main` 保持未改动。
+已完成并验证：
+
+- `astro-pure-ai` 仓库已创建并推送 `main`（含可选 `AI_UPSTREAM` VPC binding 模板与文档）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
+- 临时 Cloudflare 探测工作流/脚本的探测结果已保存到 `evidence/vpc/` 后从仓库移除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`。
+- Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（值来自 `/data/.env` 第二个 API key，未回显、未入库），`deploy-staging.yml` 已将其同步为 staging Worker secret（日志仅显示 secret 名称）。
+- `deploy-staging.yml` 最近一次部署成功：staging Worker `blog-zh-ai-staging` 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；因尚未配置 Workers VPC binding 与真实上游参数，`wrangler.staging.jsonc` 仍为 `AI_MOCK: "1"`。
+- staging 当前部署实测（沙箱直连 HTTPS 受限，使用 DoH 解析 + HTTP/80，另用 WebFetch 复核 HTTPS `/api/ai/health`）：
+  - `GET /api/ai/health` → 200 `{"ok":true,"mode":"mock","configured":true,"model":"mock","rateLimit":true,"vpc":false,...}`，说明部署已包含 `vpc` 字段且 secret 同步步骤成功；
+  - `POST /api/ai/chat`（`{"prompt":"你好"}`）→ 200 Mock JSON；`stream:true` → 200 SSE（`meta` → 多个 `delta` → `done` → `[DONE]`）。证据：`evidence/vpc/staging-health.*`、`staging-chat-mock.*`、`staging-chat-sse.*`。
+- 本地无 key 真实验证（Round 4）：`wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 live health、非流式、流式 SSE 与浏览器三项功能；证据 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
+
+剩余阻塞（需要用户补充权限/信息后才能完成真实 LLM/VPC staging 验证）：
+
+1. **Cloudflare 部署 token 缺少 Workers VPC / Connectivity Directory 权限**（当前 token `GET /accounts/<id>/connectivity/directory/services` 返回 HTTP 403 `code: 10000 Authentication error`；`vpc_networks` dummy 探针返回 `code: 10196`「your credentials are not authorized for the requested VPC resource」；`vpc_services` dummy 探针被 wrangler 识别为 VPC Service，但仅报 `code: 10180` not found，不能据此认为已有绑定权限）。请给部署 token 增加：
+   - `Connectivity Directory Read`：列出/查看 VPC Services 与 Tunnels（用于确认 `the-llm-api` 的配置）；
+   - `Connectivity Directory Bind`：在 Worker 中绑定已有 VPC Service（`vpc_services`，已包含列出/读取）；若只绑已有 `the-llm-api` VPC Service，至少需要此项；
+   - `Connectivity Directory Admin`：创建/更新/删除 VPC Service，或直接用 `vpc_networks` 绑定 Tunnel；若 `the-llm-api` 尚未创建 VPC Service 或需要直绑 Tunnel 则必须授予。
+   现有 Workers Scripts Edit 部署权限已够（探针成功上传到鉴权阶段），无需其他无关权限。授权后可在具备该权限环境下查询 VPC Service 列表；不要修改无关仓库或复用它们的独立 token。
+2. **缺少 `the-llm-api` 的 VPC 上游参数**：`.env` 仅含两个 key 变量，无 URL/model；Forgejo 全部仓库（含 `blog-zh`、`astro-pure-ai`）和本机文件中未找到 `the-llm-api` 配置；Cloudflare 账号下现有 Workers 仅 `blog-zh`、`blog-zh-ai-staging`，无 `the-llm-api` Worker。需要至少提供：
+   - VPC Service ID（`vpc_services[].service_id`，UUID）或 Tunnel ID / `network_id`（用于 `vpc_networks`）；
+   - VPC Service/Tunnel 期望的上游 host 与 scheme（决定 `OPENAI_BASE_URL`，如 `http://<internal-host>/v1` 或 `https://<host>/v1`；VPC Service 忽略端口，HTTPS 时 host 作为 Host/SNI）；
+   - `OPENAI_MODEL`（模型 ID）及 JSON mode 兼容性（不支持 `response_format` 时设 `off`/`prompt`）；
+   - 确认 `/data/.env` 第二个 key 即为 `the-llm-api` 的 `Authorization: Bearer` 凭据（已写入仓库 secret `OPENAI_API_KEY`，不会出现在浏览器）。
+3. **真实 LLM/VPC staging 验证尚未执行**：权限与上述参数到位后，修改 `wrangler.staging.jsonc`（删除 `AI_MOCK`、填入 `OPENAI_BASE_URL`/`OPENAI_MODEL`/`OPENAI_JSON_MODE`、顶层加入 `vpc_services` 绑定 `AI_UPSTREAM` 且 `remote: true`），push `feat/astro-ai`（或手动触发 `deploy-staging.yml`）重新部署；随后验证 `/api/ai/health` 返回 `mode: "live"` 且 `vpc: true`，并用 `/api/ai/chat` 验证真实流式摘要/对话 SSE，再按第 5 节做浏览器验证。若拒绝或无法授予权限，需改用公网 provider/其他方案。
+4. **生产上线未进行**：`main` 保持基线未动；必须等 staging 真实 LLM 流式验证通过且用户明确确认后，才按第 6 节合并上线。
 
 ## 9. 安全提醒
 

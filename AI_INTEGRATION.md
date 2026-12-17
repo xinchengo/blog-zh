@@ -1,11 +1,11 @@
 # blog-zh AI 集成说明（`feat/astro-ai` 分支）
 
-本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），尚未 push、未部署、未改线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（本地 `main`）。完整上线步骤见 `docs/AI_GO_LIVE.md`。
+本目录是 blog-zh 的最终集成改动（本地 `feat/astro-ai` 分支，基于公开镜像 commit `597905297c4bf55cc6df5a4b21be8784a1363aab`），已推送到 Forgejo `feat/astro-ai` 并部署 staging（当前为 Mock）；尚未合并/部署线上 `main`。配置与代码对应独立插件仓库 `astro-pure-ai`（已推送 `main`）。完整上线步骤见 `docs/AI_GO_LIVE.md`。
 
 ## 改动概览
 
 - 前端：文章内「三句话摘要 / 问作者」（`PostAiTools`）与全站「问博客」浮层（`AskBlog`，Ctrl+/，Pagefind + `llms-full.txt` 回退）；站点名「铝行车空间」、作者「铝行者1号」在 `src/ai.config.ts` 中。支持流式 **停止生成** 与失败/停止后的 **重试**（不重复用户消息、保留部分输出提示），缺失终止标记时显示「连接中断，回答可能不完整，请重试。」。可访问性与边界健壮性：原生 `<dialog>` 焦点陷阱/Esc 关闭/焦点归还、`aria-live`/`aria-busy` 流式状态、停止/重试禁用态与键盘可达、亮/暗对比度 ≥4.5:1、`prefers-reduced-motion` 降级、移动端安全区适配；错误文案、模型输出与 Pagefind 来源链接仅用安全 DOM API 渲染。
-- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。支持 `OPENAI_AUTH_MODE=bearer|none`（默认 `bearer`；`none` 仅本地/匿名测试或自托管无鉴权端点使用，完全不发送 `Authorization`，需同时配置 base/model；未知值回退 `bearer`；生产真实 provider 仍用 `bearer` + secret）。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、请求体流式读取并限制 64KB（超限取消）、客户端中止/断开返回 499 并中止上游与取消 reader/清理计时器。
+- 后端：同一个 Cloudflare Worker 托管 `dist/` 静态资产与 `/api/ai/chat`、`/api/ai/health`，转发 OpenAI-compatible 上游；API Key 只存在 Worker secret（本地为未提交的 `.dev.vars`），浏览器只访问同源 `/api/ai/chat`。支持 `OPENAI_AUTH_MODE=bearer|none`（默认 `bearer`；`none` 仅本地/匿名测试或自托管无鉴权端点使用，完全不发送 `Authorization`，需同时配置 base/model；未知值回退 `bearer`；生产真实 provider 仍用 `bearer` + secret）。可选 Workers VPC binding `AI_UPSTREAM`（`vpc_services`/`vpc_networks`）：存在时用 `env.AI_UPSTREAM.fetch(...)` 访问上游，不存在时回退全局 `fetch()`；`/api/ai/health` 返回 `vpc` 布尔字段。流式加固：忽略 SSE keepalive 注释（如 OpenRouter `: OPENROUTER PROCESSING`）、跨 chunk 缓冲、`finish_reason`/`[DONE]` 终止、流内 `error`/`finish_reason:"error"` 归一化且不泄露上游 body/Key、连接超时与 SSE idle timeout（`UPSTREAM_TIMEOUT_MS`，默认 45s，chunk/keepalive 重置）、请求体流式读取并限制 64KB（超限取消）、客户端中止/断开返回 499 并中止上游与取消 reader/清理计时器。
 - 部署：`wrangler.jsonc`（生产 Worker `blog-zh`，保留原线上 Worker 名）+ `wrangler.staging.jsonc`（测试 Worker `blog-zh-ai-staging`，与生产隔离）。
 - CI：`deploy.yml` 增加仅 main 可执行的生产保护和可选的 `OPENAI_API_KEY` secret 同步步骤；新增 `deploy-staging.yml` 在 `feat/astro-ai` push 或手动触发时只部署 staging Worker。
 
@@ -151,7 +151,8 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 ## 当前未验证 / 待权限事项
 
-- 本地准备时 `git clone https://git.lixinchen.com/xinchengo/blog-zh.git` 仍返回 `remote: Forbidden`（HTTP 403），Forgejo token 仍是 public-only scope；本分支基于公开镜像生成，权限恢复后需先 fetch 私有仓库 main 并核对/变基到真实 main，再 push `feat/astro-ai`。
-- 未实际部署到 Cloudflare、未创建 `blog-zh-ai-staging`、未写入任何真实 secret、未使用任何真实 LLM key；但已在本地用 OVHcloud 匿名无 key 端点（`OPENAI_AUTH_MODE=none`）完成 `/api/ai/health`、非流式、流式 SSE 与 TL;DR / 问作者 / 问博客三项浏览器功能真实验证（证据 `evidence/round4-*`、 REPORT 第 11 节）。
-- 真实带 key provider 的模型 ID、SSE/JSON mode 兼容性与输出质量仍需在 staging 用用户授权的免费 key 实测一次；匿名端点实测配额极严格（每 IP/模型每年 1 次）且部分 thinking/特定模型可能空响应或上游 502，详见 REPORT 第 11 节。
-- Forgejo Actions 的 `workflow_dispatch` 分支选择与 `if: github.ref` 行为以该 Forgejo 实例版本为准；若手动触发受限，可直接 push `feat/astro-ai` 由 push 触发器运行 staging 工作流，或使用上面的本地 wrangler 命令。
+- `feat/astro-ai` 已推送，`deploy-staging.yml` 部署成功，staging 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；当前 `wrangler.staging.jsonc` 仍为 `AI_MOCK: "1"`，health/chat/SSE 已按 Mock 验证通过（含 `/api/ai/health` 的 `vpc: false`）。仓库 secret `OPENAI_API_KEY` 已写入并同步到 staging Worker secret（不显示值）。
+- Workers VPC 绑定与真实上游尚被阻塞：当前 `CLOUDFLARE_API_TOKEN` 缺 `Connectivity Directory Read` / `Bind`（列出 VPC Services 返回 HTTP 403 `code: 10000`；`vpc_networks` 探针返回 `code: 10196`；`vpc_services` dummy 探针返回 `code: 10180` not found）。若仅绑定已有 `the-llm-api` VPC Service 需 `Connectivity Directory Bind`（含列出/读取）；若需创建/修改 VPC Service 或直绑 Tunnel（`vpc_networks`）需 `Connectivity Directory Admin`。
+- 还缺 `the-llm-api` 的 VPC Service ID（或 Tunnel ID）、VPC Service/Tunnel 期望的 host/scheme（决定 `OPENAI_BASE_URL`）、`OPENAI_MODEL` 及 JSON mode 兼容性；`.env` 只有 key、无 URL/model，Forgejo 与本机未找到该服务配置。补齐权限与信息后，删除 staging `AI_MOCK`、顶层加入 `vpc_services`（binding `AI_UPSTREAM`、`remote: true`），重新部署并验证 `mode: "live"`、`vpc: true` 与真实 SSE。
+- 本地无 key 真实验证（Round 4）用 OVHcloud 匿名端点完成 live/SSE/浏览器三项功能；真实带 key provider（staging）尚未实测。生产 `main` 未改动、未部署；需 staging 真实验证通过且用户明确确认后再合并上线。
+- Forgejo Actions 的 `workflow_dispatch` 分支选择与 `if: github.ref` 行为以该 Forgejo 实例版本为准；若手动触发受限，可直接 push `feat/astro-ai` 触发 staging 部署，或使用本地 wrangler 命令。
