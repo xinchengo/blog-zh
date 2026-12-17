@@ -8,7 +8,7 @@ interface Props {
 const aiConfig = defineAiConfig(Astro.props.config)
 ---
 
-<ask-blog class='ask-root' data-name={aiConfig.siteName} data-endpoint={aiConfig.endpoint} data-ai-ui>
+<ask-blog class='ask-root' data-name={aiConfig.siteName} data-endpoint={aiConfig.endpoint} data-max-tokens={aiConfig.maxTokens.askBlog} data-ai-ui>
   <button
     class='ask-fab'
     type='button'
@@ -486,6 +486,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 <script>
   import { ask, errorText } from '../../scripts/ai'
   import type { AiMeta, HistoryItem } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
 
   const EN_STOP = new Set(
     'a an and are as at be by can could do does for from how i if in into is it its me my of on or our should site that the their there these this to use using we what when where which who why will with you your blog post posts'.split(
@@ -679,6 +680,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private setStatus(message: string, isError = false) {
       this.status.textContent = message
       this.status.classList.toggle('is-error', isError)
+    }
+
+    private maxTokens(value: string | undefined, fallback: number): number {
+      const parsed = Number(value)
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
     }
 
     private setMeta(meta: AiMeta) {
@@ -978,7 +984,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           endpoint: this.dataset.endpoint || undefined,
           system,
           history: this.history.slice(-6),
-          maxTokens: 700,
+          maxTokens: this.maxTokens(this.dataset.maxTokens, defaultAiConfig.maxTokens.askBlog),
           signal,
           stream: (delta: string) => {
             if (runId !== this.seq) return

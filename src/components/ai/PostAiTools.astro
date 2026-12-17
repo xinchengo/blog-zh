@@ -16,6 +16,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
   data-author={aiConfig.author.name}
   data-persona={aiConfig.author.persona}
   data-endpoint={aiConfig.endpoint}
+  data-max-tokens-tldr={aiConfig.maxTokens.tldr}
+  data-max-tokens-author={aiConfig.maxTokens.author}
   data-ai-ui
 >
   <div class='pai-bar'>
@@ -375,6 +377,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 <script>
   import { ask, cached, errorText, hashText } from '../../scripts/ai'
   import type { AiMeta, HistoryItem } from '../../scripts/ai'
+  import { defaultAiConfig } from '../../ai.config'
 
   const TLDR_PROMPT =
     '请用恰好三句中文总结这篇文章，帮助读者判断是否值得阅读。只依据文章内容，保留重要的限定条件；输出纯文本，不要标题、列表或 Markdown。'
@@ -480,6 +483,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private setStatus(message: string, isError = false) {
       this.status.textContent = message
       this.status.classList.toggle('is-error', isError)
+    }
+
+    private maxTokens(value: string | undefined, fallback: number): number {
+      const parsed = Number(value)
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
     }
 
     private setMeta(meta: AiMeta) {
@@ -635,13 +643,14 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.out.classList.add('is-streaming')
       this.setStatus('正在阅读文章…')
       const { runId, signal } = this.newRun()
-      const key = 'tldr:v1:' + hashText(text)
+      const maxTokens = this.maxTokens(this.dataset.maxTokensTldr, defaultAiConfig.maxTokens.tldr)
+      const key = 'tldr:v2:' + hashText(`${maxTokens}:${text}`)
 
       try {
         const result = await cached(key, () =>
           ask(TLDR_PROMPT, text, {
             endpoint: this.dataset.endpoint || undefined,
-            maxTokens: 600,
+            maxTokens,
             signal,
             stream: (delta: string) => {
               if (runId !== this.seq) return
@@ -711,7 +720,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
           endpoint: this.dataset.endpoint || undefined,
           system: this.dataset.persona,
           history: this.history.slice(-6),
-          maxTokens: 700,
+          maxTokens: this.maxTokens(this.dataset.maxTokensAuthor, defaultAiConfig.maxTokens.author),
           signal,
           stream: (delta: string) => {
             if (runId !== this.seq) return

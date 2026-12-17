@@ -242,7 +242,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
   - `GET /api/ai/health` → 200 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`；
   - `POST /api/ai/chat` SSE 对话 → 200 `text/event-stream`，`meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`；
   - 三句话摘要（TLDR payload）与问作者（author persona payload）SSE → 均 200，live SSE 完整返回；
-  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；已将 `PostAiTools`（TLDR 600、问作者 700）与 `AskBlog`（700）上调，并用 `maxTokens` 600 实测摘要完整三句输出。证据 `evidence/vpc/live2/`。
+  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；现已把 `maxTokens` 集中到 `src/ai.config.ts`（`maxTokens.tldr` 600、`maxTokens.author` 700、`maxTokens.askBlog` 700，可通过 `defaultAiConfig` 或组件 `config` prop 在 Worker 上限 1024 内向上调整），并用 `maxTokens` 600 实测摘要完整三句输出。证据 `evidence/vpc/live2/`。
 - 本地无 key 真实验证（Round 4）：`wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 live health、非流式、流式 SSE 与浏览器三项功能；证据 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
 - 临时诊断 Worker 已清理（workflow cleanup 成功）；所有日志/仓库/文档均未包含 key 值。
 

@@ -11,7 +11,7 @@
 
 ### 文件清单
 
-- `src/ai.config.ts`：站点默认配置 + `defineAiConfig(overrides)` 合并函数（组件支持 `config` prop 覆盖）。
+- `src/ai.config.ts`：站点默认配置（含 `maxTokens: { tldr, author, askBlog }`，默认 `600 / 700 / 700`，可向上调整）+ `defineAiConfig(overrides)` 合并函数（组件支持 `config` prop 覆盖，组件通过 data 属性把对应 `maxTokens` 传给前端请求；`tldr` 缓存键包含 `maxTokens`）。
 - `src/scripts/ai.ts`：同源 `ask()`、SSE 解析（跳过 keepalive 注释、处理分片、缺失终止标记识别）、错误文案、`sessionStorage` 缓存。
 - `src/components/ai/PostAiTools.astro`、`AskBlog.astro`：两项文章内功能与站内问答浮层；停止生成/重试按钮与状态处理。
 - `src/layouts/BaseLayout.astro` / `src/layouts/BlogPost.astro`：挂载 `<AskBlog />` 与 `<PostAiTools title={title} slot='header' />`。
@@ -153,7 +153,7 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 - `feat/astro-ai` 已推送，`deploy-staging.yml` 部署成功，staging 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；`wrangler.staging.jsonc` 已删除 `AI_MOCK`，配置 `AI_UPSTREAM` → `the-llm-api` VPC Service（`01a2814e-002d-7351-ad7b-1abd5e721302`，host `api.llm.ustc.edu.cn`:443 HTTPS/TLS `verify_full`）、`OPENAI_BASE_URL=https://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。`/api/ai/health` 返回 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`。仓库 secret `OPENAI_API_KEY`（`/data/.env` 第二个 token，未回显）已写入并同步到 staging Worker secret。
 - 用户确认 token2 对应 `the-llm-api`，并已更新其 host 为 `api.llm.ustc.edu.cn`（80/443，TLS `verify_full`，updated_at `2026-12-17T00:49:44Z`，tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`）。run76 经该 Service 实测 token2：非流式 chat completions HTTP 200（model `deepseek-flash`）、`/v1/models` HTTP 200。
-- staging 真实 SSE 验证通过：对话、三句话摘要（TLDR payload）、问作者（author persona payload）均返回 200 `text/event-stream`，包含 `meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`。`deepseek-flash` 会输出 reasoning tokens，已将前端 `maxTokens` 上调（TLDR 600、问作者 700、AskBlog 700）避免摘要截断，并实测 600 时摘要完整输出三句。证据：`evidence/vpc/run76`、`evidence/vpc/live2/`。
-- 插件仓库 `astro-pure-ai` `main` `962b7f4` 已同步实测配置（`templates/blog-zh/wrangler.staging.jsonc`、`templates/providers/workers-vpc-service.wrangler-binding.jsonc`、README/GO_LIVE 示例、组件 `maxTokens`）。
+- staging 真实 SSE 验证通过：对话、三句话摘要（TLDR payload）、问作者（author persona payload）均返回 200 `text/event-stream`，包含 `meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`。`deepseek-flash` 会输出 reasoning tokens，前端 `maxTokens` 已集中到 `src/ai.config.ts` 的 `maxTokens.tldr` / `maxTokens.author` / `maxTokens.askBlog`（默认 600 / 700 / 700，可在 Worker 上限 1024 内向上调整，也支持组件 `config` prop 覆盖），默认 600 实测摘要完整输出三句。证据：`evidence/vpc/run76`、`evidence/vpc/live2/`。
+- 插件仓库 `astro-pure-ai` `main` `e4bed62` 已同步实测配置与 `maxTokens` 可配置项（`templates/blog-zh/wrangler.staging.jsonc`、`templates/providers/workers-vpc-service.wrangler-binding.jsonc`、README/GO_LIVE 示例、`src/ai.config.ts` `maxTokens` 默认 600/700/700 与组件 data 属性传递）。
 - 本地无 key 真实验证（Round 4）用 OVHcloud 匿名端点完成 live/SSE/浏览器三项功能；生产 `main` 未改动、未部署；需浏览器三项功能复核且用户明确确认后再合并上线。
 - Forgejo Actions 的 `workflow_dispatch` 分支选择与 `if: github.ref` 行为以该 Forgejo 实例版本为准；若手动触发受限，可直接 push `feat/astro-ai` 触发 staging 部署，或使用本地 wrangler 命令。
