@@ -14,6 +14,7 @@ export type AskOptions = {
   system?: string
   history?: HistoryItem[]
   maxTokens?: number
+  model?: string
   signal?: AbortSignal
   onMeta?: (meta: AiMeta) => void
   endpoint?: string
@@ -22,6 +23,8 @@ export type AskOptions = {
 export type RewriteOptions = {
   endpoint?: string
   maxTokens?: number
+  batchChars?: number
+  model?: string
   signal?: AbortSignal
   onMeta?: (meta: AiMeta) => void
 }
@@ -117,6 +120,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
   // Stream JSON requests too so long reasoning responses do not hit the non-stream timeout.
   const wantsStream = typeof options.stream === 'function' || Boolean(options.json)
   const endpoint = options.endpoint || defaultAiConfig.endpoint
+  const requestModel = getEffectiveModel(options.model)
   if (options.signal?.aborted) throw new AiError('aborted')
   let response: Response
 
@@ -130,6 +134,7 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
         system: options.system,
         history: options.history?.slice(-8),
         maxTokens: options.maxTokens,
+        model: requestModel || undefined,
         json: Boolean(options.json),
         stream: wantsStream
       }),
@@ -270,15 +275,208 @@ export async function ask(prompt: string, input?: unknown, options: AskOptions =
   }
 }
 
-export function cached<T>(key: string, make: () => Promise<T>): Promise<T> {
+export const AI_MODEL_STORAGE_KEY = 'ai:model'
+const AI_MODEL_EVENT = 'ai:model-changed'
+const CACHE_PREFIX = 'pai:cache:v1:'
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const CACHE_MAX_ENTRIES = 80
+const CACHE_MAX_CHARS = 2000000
+
+export function getSelectedModel(): string {
   try {
-    const hit = sessionStorage.getItem('ai:' + key)
-    if (hit) return Promise.resolve(JSON.parse(hit) as T)
+    if (typeof localStorage === 'undefined') return ''
+    const raw = localStorage.getItem(AI_MODEL_STORAGE_KEY)
+    const value = typeof raw === 'string' ? raw.trim() : ''
+    if (!value) return ''
+    const models = defaultAiConfig.models || []
+    if (!models.some((model) => model.id === value)) return ''
+    return value
+  } catch {
+    return ''
+  }
+}
+
+export function setSelectedModel(model: string): void {
+  const value = String(model || '')
+    .trim()
+    .slice(0, 100)
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (value) localStorage.setItem(AI_MODEL_STORAGE_KEY, value)
+      else localStorage.removeItem(AI_MODEL_STORAGE_KEY)
+    }
   } catch {}
-  return make().then((value) => {
+  if (typeof window !== 'undefined') {
     try {
-      sessionStorage.setItem('ai:' + key, JSON.stringify(value))
+      window.dispatchEvent(new CustomEvent(AI_MODEL_EVENT, { detail: { model: value } }))
     } catch {}
+  }
+}
+
+export function getEffectiveModel(override?: string): string {
+  if (typeof override === 'string') return override.trim()
+  return getSelectedModel() || (defaultAiConfig.defaultModel || '').trim()
+}
+
+export function bindModelSelect(select: HTMLSelectElement): () => void {
+  const sync = () => {
+    const selected = getSelectedModel()
+    if (selected && [...select.options].some((option) => option.value === selected)) {
+      select.value = selected
+    } else {
+      select.value = ''
+    }
+  }
+  const onChange = () => setSelectedModel(select.value)
+  select.addEventListener('change', onChange)
+  if (typeof window !== 'undefined') window.addEventListener(AI_MODEL_EVENT, sync)
+  sync()
+  return () => {
+    select.removeEventListener('change', onChange)
+    if (typeof window !== 'undefined') window.removeEventListener(AI_MODEL_EVENT, sync)
+  }
+}
+
+function stableSerialize(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`
+  const record = value as Record<string, unknown>
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`)
+    .join(',')}}`
+}
+
+function keyToken(value: string): string {
+  return (
+    value
+      .replace(/[^A-Za-z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || 'default'
+  )
+}
+
+export function cacheKey(
+  task: string,
+  version: string | number,
+  options: unknown,
+  content: string | string[],
+  modelOverride?: string
+): string {
+  const model = keyToken(getEffectiveModel(modelOverride) || 'default')
+  const body = Array.isArray(content) ? content.join('\u0000') : String(content)
+  const opts = stableSerialize(options ?? null)
+  return `${task}:v${version}:${model}:${hashText(opts)}:${hashText(body)}:${body.length.toString(36)}`
+}
+
+type CacheEnvelope<T> = { t: number; e: number; v: T }
+type CacheOptions<T> = { ttlMs?: number; shouldCache?: (value: T) => boolean }
+
+function cacheStorage(): Storage | null {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return null
+    if (typeof localStorage.getItem !== 'function') return null
+    return localStorage
+  } catch {
+    return null
+  }
+}
+
+function pruneCache(storage: Storage, now: number): void {
+  try {
+    if (typeof storage.length !== 'number' || typeof storage.key !== 'function') return
+    const entries: Array<{ key: string; at: number; size: number }> = []
+    let total = 0
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i)
+      if (!key || !key.startsWith(CACHE_PREFIX)) continue
+      const raw = storage.getItem(key)
+      if (!raw) continue
+      let expired = false
+      let at = now
+      try {
+        const parsed = JSON.parse(raw) as Partial<CacheEnvelope<unknown>>
+        if (!parsed || typeof parsed !== 'object' || typeof parsed.e !== 'number') expired = true
+        else {
+          if (parsed.e <= now) expired = true
+          if (typeof parsed.t === 'number') at = parsed.t
+        }
+      } catch {
+        expired = true
+      }
+      if (expired) {
+        try {
+          storage.removeItem(key)
+        } catch {}
+        continue
+      }
+      const size = key.length + raw.length
+      total += size
+      entries.push({ key, at, size })
+    }
+    entries.sort((a, b) => a.at - b.at)
+    while (entries.length > CACHE_MAX_ENTRIES || (total > CACHE_MAX_CHARS && entries.length > 1)) {
+      const oldest = entries.shift()
+      if (!oldest) break
+      try {
+        storage.removeItem(oldest.key)
+      } catch {}
+      total -= oldest.size
+    }
+  } catch {}
+}
+
+export function cached<T>(
+  key: string,
+  make: () => Promise<T>,
+  options: CacheOptions<T> = {}
+): Promise<T> {
+  const storage = cacheStorage()
+  const storageKey = CACHE_PREFIX + key
+  const ttl =
+    typeof options.ttlMs === 'number' && Number.isFinite(options.ttlMs) && options.ttlMs > 0
+      ? options.ttlMs
+      : CACHE_TTL_MS
+  const now = Date.now()
+  if (storage) {
+    try {
+      const raw = storage.getItem(storageKey)
+      if (raw) {
+        let entry: CacheEnvelope<T> | null = null
+        try {
+          entry = JSON.parse(raw) as CacheEnvelope<T>
+        } catch {
+          entry = null
+        }
+        if (
+          entry &&
+          typeof entry === 'object' &&
+          typeof entry.e === 'number' &&
+          entry.e > now &&
+          entry.v !== undefined &&
+          entry.v !== null
+        ) {
+          return Promise.resolve(entry.v)
+        }
+        try {
+          storage.removeItem(storageKey)
+        } catch {}
+      }
+    } catch {}
+  }
+  return make().then((value) => {
+    if (storage && value !== undefined && value !== null) {
+      try {
+        if (!options.shouldCache || options.shouldCache(value)) {
+          const stamp = Date.now()
+          storage.setItem(
+            storageKey,
+            JSON.stringify({ t: stamp, e: stamp + ttl, v: value } satisfies CacheEnvelope<T>)
+          )
+          pruneCache(storage, stamp)
+        }
+      } catch {}
+    }
     return value
   })
 }
@@ -410,6 +608,72 @@ export function proseBlocks(root: HTMLElement): HTMLElement[] {
 const REWRITE_SUFFIX =
   ' You receive JSON {"blocks": [html, ...]}. Return JSON {"blocks": [...]} with exactly the same number of items in the same order. Keep every HTML tag, attribute, link and inline <code> exactly as given; change only the human-readable text. Do not add or remove items.'
 
+const blockSnapshots = new WeakMap<HTMLElement, Array<{ element: HTMLElement; html: string }>>()
+const MIN_BATCH_CHARS = 500
+const MAX_BATCH_CHARS = 20000
+
+function batchCharsLimit(value: unknown): number {
+  const fallback = defaultAiConfig.translateBatchChars
+  const parsed = Number(value ?? fallback)
+  const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+  const safe = Number.isFinite(base) && base > 0 ? base : 12000
+  return Math.min(MAX_BATCH_CHARS, Math.max(MIN_BATCH_CHARS, Math.round(safe)))
+}
+
+function restoreHeadingAnchor(block: HTMLElement, anchorHtml: string, id: string): void {
+  if (typeof document === 'undefined') return
+  if (anchorHtml) {
+    const template = document.createElement('template')
+    template.innerHTML = sanitizeHtml(anchorHtml)
+    const anchor = template.content.firstElementChild
+    if (anchor) {
+      block.appendChild(anchor)
+      return
+    }
+  }
+  const anchor = document.createElement('a')
+  anchor.className = 'anchor'
+  anchor.href = `#${id}`
+  anchor.textContent = '#'
+  block.appendChild(anchor)
+}
+
+export function refreshToc(): void {
+  if (typeof document === 'undefined') return
+  const toc = document.querySelector<
+    HTMLElement & {
+      headings?: HTMLElement[]
+      headingProgress?: Record<string, unknown>
+      updatePositionAndStyle?: () => void
+    }
+  >('toc-heading')
+  if (!toc) return
+  const headings = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      'article h1, article h2, article h3, article h4, article h5, article h6'
+    )
+  )
+  if (Array.isArray(toc.headings)) toc.headings = headings
+  if (toc.headingProgress && typeof toc.headingProgress === 'object') {
+    const ids = new Set(headings.map((heading) => heading.id))
+    for (const key of Object.keys(toc.headingProgress)) {
+      if (!ids.has(key)) delete toc.headingProgress[key]
+    }
+  }
+  try {
+    toc.updatePositionAndStyle?.()
+  } catch {}
+}
+
+function scheduleTocRefresh(): void {
+  refreshToc()
+  if (typeof requestAnimationFrame === 'function') {
+    try {
+      requestAnimationFrame(() => refreshToc())
+    } catch {}
+  }
+}
+
 // Rewrites every prose block in place (translation or plain-English), in batches, keeping inline tags.
 export async function rewriteBlocks(
   root: HTMLElement,
@@ -420,12 +684,19 @@ export async function rewriteBlocks(
   const blocks = proseBlocks(root)
   if (!root.dataset.original) root.dataset.original = root.innerHTML
   if (!blocks.length) return
+  if (!blockSnapshots.has(root)) {
+    blockSnapshots.set(
+      root,
+      blocks.map((element) => ({ element, html: element.innerHTML }))
+    )
+  }
+  const limit = batchCharsLimit(options.batchChars)
   const batches: HTMLElement[][] = []
   let cur: HTMLElement[] = []
   let size = 0
   for (const block of blocks) {
     const len = block.innerHTML.length
-    if (cur.length && size + len > 6000) {
+    if (cur.length && size + len > limit) {
       batches.push(cur)
       cur = []
       size = 0
@@ -434,34 +705,71 @@ export async function rewriteBlocks(
     size += len
   }
   if (cur.length) batches.push(cur)
+  const maxTokens = options.maxTokens ?? defaultAiConfig.maxTokens.translate
   let done = 0
   for (const batch of batches) {
     if (options.signal?.aborted) throw new AiError('aborted')
-    const payload = { blocks: batch.map((block) => block.innerHTML) }
-    const res = await ask(instruction + REWRITE_SUFFIX, payload, {
-      json: true,
-      maxTokens: options.maxTokens ?? defaultAiConfig.maxTokens.translate,
-      endpoint: options.endpoint,
-      signal: options.signal,
-      onMeta: options.onMeta
-    })
-    const out = Array.isArray(res?.blocks) ? res.blocks : null
-    if (!out || out.length !== batch.length) throw new AiError('bad_json')
+    const payloadHtml = batch.map((block) => block.innerHTML)
+    const key = cacheKey(
+      'rewrite',
+      2,
+      { maxTokens, instruction },
+      payloadHtml,
+      options.model
+    )
+    const out = await cached(
+      key,
+      async () => {
+        const res = await ask(instruction + REWRITE_SUFFIX, { blocks: payloadHtml }, {
+          json: true,
+          maxTokens,
+          model: options.model,
+          endpoint: options.endpoint,
+          signal: options.signal,
+          onMeta: options.onMeta
+        })
+        const list: unknown = res?.blocks
+        if (
+          !Array.isArray(list) ||
+          list.length !== batch.length ||
+          !list.every((item: unknown) => typeof item === 'string')
+        ) {
+          throw new AiError('bad_json')
+        }
+        return list as string[]
+      },
+      { shouldCache: (value) => value.length === batch.length }
+    )
     batch.forEach((block, index) => {
+      const isHeading = block.matches('h1, h2, h3, h4, h5, h6')
+      const headingId = isHeading ? block.id : ''
+      const anchorHtml = headingId ? block.querySelector('a.anchor')?.outerHTML || '' : ''
       block.innerHTML = sanitizeHtml(String(out[index]))
+      if (headingId) {
+        block.querySelectorAll('a.anchor').forEach((anchor) => anchor.remove())
+        if (anchorHtml) restoreHeadingAnchor(block, anchorHtml, headingId)
+      }
     })
     done += batch.length
     onProgress?.(done, blocks.length)
   }
+  root.dispatchEvent(new CustomEvent('ai:content-updated', { bubbles: true }))
+  scheduleTocRefresh()
 }
 
 export function restoreBlocks(root: HTMLElement): void {
-  if (root.dataset.original) {
+  const snapshot = blockSnapshots.get(root)
+  if (!snapshot && !root.dataset.original && !root.dataset.rewritten) return
+  if (snapshot) {
+    blockSnapshots.delete(root)
+    for (const item of snapshot) item.element.innerHTML = item.html
+  } else if (root.dataset.original) {
     root.innerHTML = root.dataset.original
-    delete root.dataset.original
-    delete root.dataset.rewritten
-    root.dispatchEvent(new CustomEvent('ai:content-restored', { bubbles: true }))
   }
+  delete root.dataset.original
+  delete root.dataset.rewritten
+  root.dispatchEvent(new CustomEvent('ai:content-restored', { bubbles: true }))
+  scheduleTocRefresh()
 }
 
 export async function copyText(text: string, button?: HTMLElement): Promise<boolean> {

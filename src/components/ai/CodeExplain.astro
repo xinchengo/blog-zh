@@ -103,11 +103,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
 <script>
   import {
+    AiError,
     ask,
+    cacheKey,
     cached,
     errorText,
-    getArticleRoot,
-    hashText
+    getArticleRoot
   } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
@@ -199,11 +200,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
         this.controllers.add(controller)
         const maxTokens =
           Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.explainCode
-        const key = 'code:v2:' + hashText(`${maxTokens}:${lang}:${code}`)
+        const source = code.slice(0, 30000)
+        const key = cacheKey('explain-code', 2, { maxTokens, lang }, source)
         const prompt = `请向这篇博文的读者解释下面这段 ${lang || ''} 代码：它做什么、关键步骤是什么、使用时需要注意什么。用不超过 120 字的中文纯文本说明，不要复述整段代码。`
         try {
-          const result = await cached(key, () =>
-            ask(prompt, code.slice(0, 30000), {
+          const result = await cached(key, async () => {
+            const text = await ask(prompt, source, {
               endpoint: this.dataset.endpoint || undefined,
               maxTokens,
               signal: controller.signal,
@@ -212,9 +214,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
                 out.textContent += delta
               }
             })
-          )
+            if (typeof text !== 'string' || !text.trim()) throw new AiError('empty_response')
+            return text
+          })
           if (controller.signal.aborted) return
-          if (typeof result === 'string' && result) out.textContent = result
+          out.textContent = result
           button.textContent = '收起'
           button.setAttribute('aria-expanded', 'true')
         } catch (error) {

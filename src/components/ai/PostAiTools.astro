@@ -1,5 +1,5 @@
 ---
-import { defineAiConfig, type AiConfigOverrides } from '../../ai.config'
+import { aiModelChoices, defineAiConfig, type AiConfigOverrides } from '../../ai.config'
 
 interface Props {
   title: string
@@ -12,6 +12,7 @@ interface Props {
 const { title } = Astro.props
 const { tldr = true, translate = true, askAuthor = true } = Astro.props
 const aiConfig = defineAiConfig(Astro.props.config)
+const modelChoices = aiConfig.models.length > 0 ? aiModelChoices(aiConfig) : []
 ---
 
 <post-ai-tools
@@ -20,6 +21,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
   data-author={aiConfig.author.name}
   data-persona={aiConfig.author.persona}
   data-endpoint={aiConfig.endpoint}
+  data-default-model={aiConfig.defaultModel}
+  data-batch-chars={aiConfig.translateBatchChars}
   data-max-tokens-tldr={aiConfig.maxTokens.tldr}
   data-max-tokens-author={aiConfig.maxTokens.author}
   data-max-tokens-share={aiConfig.maxTokens.share}
@@ -108,6 +111,21 @@ const aiConfig = defineAiConfig(Astro.props.config)
             <option value=''>原文</option>
             {aiConfig.languages.map((language) => (
               <option value={language.code}>{language.label}</option>
+            ))}
+          </select>
+        </label>
+      )
+    }
+    {
+      modelChoices.length > 0 && (
+        <label class='pai-model'>
+          <span>模型</span>
+          <select data-model aria-label='选择 AI 模型'>
+            <option value=''>
+              站点默认{aiConfig.defaultModel ? `（${aiConfig.defaultModel}）` : ''}
+            </option>
+            {modelChoices.map((model) => (
+              <option value={model.id}>{model.label}</option>
             ))}
           </select>
         </label>
@@ -253,11 +271,13 @@ const aiConfig = defineAiConfig(Astro.props.config)
   .pai-copy-btn:focus-visible,
   .pai-tab:focus-visible,
   .pai-input:focus-visible,
-  .pai-translate select:focus-visible {
+  .pai-translate select:focus-visible,
+  .pai-model select:focus-visible {
     outline: 2px solid hsl(var(--primary) / 1);
     outline-offset: 2px;
   }
-  .pai-translate {
+  .pai-translate,
+  .pai-model {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -267,9 +287,10 @@ const aiConfig = defineAiConfig(Astro.props.config)
     font-weight: 500;
     line-height: 1;
   }
-  .pai-translate select {
+  .pai-translate select,
+  .pai-model select {
     height: 2rem;
-    max-width: 8.5rem;
+    max-width: 10.5rem;
     padding: 0 1.4rem 0 0.55rem;
     border: 1px solid hsl(var(--border) / 1);
     border-radius: 999px;
@@ -582,13 +603,16 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
 <script>
   import {
+    AiError,
     ask,
+    bindModelSelect,
+    cacheKey,
     cached,
     copyText,
     errorText,
     getArticleRoot,
     getArticleText,
-    hashText,
+    getEffectiveModel,
     restoreBlocks,
     rewriteBlocks
   } from '../../scripts/ai'
@@ -622,6 +646,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
     private retryBtn!: HTMLButtonElement
     private badge!: HTMLElement
     private translateSel: HTMLSelectElement | null = null
+    private modelSel: HTMLSelectElement | null = null
     private triggers: HTMLButtonElement[] = []
     private tabs: HTMLButtonElement[] = []
     private lastTrigger: HTMLButtonElement | null = null
@@ -661,6 +686,8 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.badge = this.querySelector<HTMLElement>('[data-badge]')!
       this.tabs = [...this.querySelectorAll<HTMLButtonElement>('[data-fmt]')]
       this.translateSel = this.querySelector<HTMLSelectElement>('[data-translate]')
+      this.modelSel = this.querySelector<HTMLSelectElement>('[data-model]')
+      if (this.modelSel) bindModelSelect(this.modelSel)
       this.triggers = [...this.querySelectorAll<HTMLButtonElement>('[data-act]')]
       if (!this.panel.id) {
         this.panel.id = `pai-panel-${Math.random().toString(36).slice(2, 8)}`
@@ -907,11 +934,11 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.setStatus('正在阅读文章…')
       const { runId, signal } = this.newRun()
       const maxTokens = this.maxTokens(this.dataset.maxTokensTldr, defaultAiConfig.maxTokens.tldr)
-      const key = 'tldr:v2:' + hashText(`${maxTokens}:${text}`)
+      const key = cacheKey('tldr', 2, { maxTokens }, text)
 
       try {
-        const result = await cached(key, () =>
-          ask(TLDR_PROMPT, text, {
+        const result = await cached(key, async () => {
+          const value = await ask(TLDR_PROMPT, text, {
             endpoint: this.dataset.endpoint || undefined,
             maxTokens,
             signal,
@@ -925,9 +952,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
               this.setMeta(meta)
             }
           })
-        )
+          const answer = typeof value === 'string' ? value.trim() : ''
+          if (!answer) throw new AiError('empty_response')
+          return answer
+        })
         if (runId !== this.seq) return
-        if (typeof result === 'string' && result) this.out.textContent = result
+        this.out.textContent = result
         this.setStatus('')
       } catch (error) {
         if (runId !== this.seq) return
@@ -1053,12 +1083,12 @@ const aiConfig = defineAiConfig(Astro.props.config)
       const { runId, signal } = this.newRun()
       const maxTokens = this.maxTokens(this.dataset.maxTokensShare, defaultAiConfig.maxTokens.share)
       const url = location.href
-      const key = 'share:v2:' + hashText(`${maxTokens}:${url}:${text}`)
+      const key = cacheKey('share', 2, { maxTokens, url }, text)
       const prompt = `请以本文作者的第一人称口吻，为这篇文章写三种中文分享文案，返回 JSON {"x": string, "thread": string, "linkedin": string}。"x"：一条不超过 260 个字符的短帖，直白、不加话题标签，结尾附上链接 ${url}。"thread"：4 到 6 条短帖，用空行分隔并编号，第一条要能吸引读者，最后一条附上链接。"linkedin"：80 到 120 字的段落，不用 emoji，结尾附上链接。只依据文章内容，不要夸张宣传语，不要编造文中没有的信息。`
 
       try {
-        const result = await cached(key, () =>
-          ask(prompt, text, {
+        const result = await cached(key, async () => {
+          const value = await ask(prompt, text, {
             endpoint: this.dataset.endpoint || undefined,
             maxTokens,
             json: true,
@@ -1068,17 +1098,18 @@ const aiConfig = defineAiConfig(Astro.props.config)
               this.setMeta(meta)
             }
           })
-        )
+          const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+          if (!record) throw new AiError('bad_json')
+          const next: Record<string, string> = {}
+          for (const fmt of ['x', 'thread', 'linkedin']) {
+            const item = record[fmt]
+            next[fmt] = typeof item === 'string' ? item.trim() : ''
+          }
+          if (!next.x && !next.thread && !next.linkedin) throw new AiError('bad_json')
+          return next
+        })
         if (runId !== this.seq) return
-        const record = result && typeof result === 'object' ? (result as Record<string, unknown>) : null
-        if (!record) throw { code: 'bad_json' }
-        const next: Record<string, string> = {}
-        for (const fmt of ['x', 'thread', 'linkedin']) {
-          const value = record[fmt]
-          next[fmt] = typeof value === 'string' ? value.trim() : ''
-        }
-        if (!next.x && !next.thread && !next.linkedin) throw { code: 'bad_json' }
-        this.shareText = next
+        this.shareText = result
         this.renderShare()
         this.setStatus('')
       } catch (error) {
@@ -1149,6 +1180,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
               this.dataset.maxTokensTranslate,
               defaultAiConfig.maxTokens.translate
             ),
+            batchChars:
+              Number(this.dataset.batchChars) || defaultAiConfig.translateBatchChars,
+            model: getEffectiveModel(),
             signal: controller.signal,
             onMeta: (meta: AiMeta) => {
               if (seq === this.translateSeq) this.setMeta(meta)

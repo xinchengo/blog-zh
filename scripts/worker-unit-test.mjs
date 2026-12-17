@@ -939,14 +939,14 @@ function timeoutRace(promise, ms, label) {
   assert.equal(missingPrompt.status, 400)
 
   const tooLongInput = await worker.fetch(
-    chatRequest({ prompt: 'hi', input: 'a'.repeat(33000) }),
+    chatRequest({ prompt: 'hi', input: 'a'.repeat(48001) }),
     env
   )
   assert.equal(tooLongInput.status, 413)
   assert.equal((await tooLongInput.json()).error.code, 'payload_too_large')
 
   const declaredTooLarge = await worker.fetch(
-    rawRequest('{}', { 'Content-Length': '70000' }),
+    rawRequest('{}', { 'Content-Length': '100000' }),
     env
   )
   assert.equal(declaredTooLarge.status, 413)
@@ -956,7 +956,7 @@ function timeoutRace(promise, ms, label) {
   const chunked = new ReadableStream({
     start(controller) {
       controller.enqueue(encoder.encode('{"prompt":"'))
-      controller.enqueue(new Uint8Array(70000).fill(97))
+      controller.enqueue(new Uint8Array(100000).fill(97))
     },
     cancel() {
       chunkCancelled = true
@@ -1153,21 +1153,25 @@ function timeoutRace(promise, ms, label) {
       await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 5000 }), liveEnv)
       await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 4096 }), liveEnv)
       await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: null }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 20000 }), liveEnv)
+      await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: 16384 }), liveEnv)
       assert.equal(upstreamBodies[0].max_tokens, 400)
       assert.equal(upstreamBodies[1].max_tokens, 64)
-      assert.equal(upstreamBodies[2].max_tokens, 4096)
+      assert.equal(upstreamBodies[2].max_tokens, 5000)
       assert.equal(upstreamBodies[3].max_tokens, 4096)
       assert.equal(upstreamBodies[4].max_tokens, 400)
+      assert.equal(upstreamBodies[5].max_tokens, 16384)
+      assert.equal(upstreamBodies[6].max_tokens, 16384)
 
       const invalidString = await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: '300' }), liveEnv)
       assert.equal(invalidString.status, 400)
       assert.equal((await invalidString.json()).error.code, 'bad_request')
       const invalidInfinity = await worker.fetch(chatRequest({ prompt: 'hi', maxTokens: -5 }), liveEnv)
       assert.equal(invalidInfinity.status, 200)
-      assert.equal(upstreamBodies[5].max_tokens, 64)
+      assert.equal(upstreamBodies[7].max_tokens, 64)
     }
   )
-  console.log('PASS maxTokens defaults to 400, clamps to 64..4096, and rejects non-numeric values')
+  console.log('PASS maxTokens defaults to 400, clamps to 64..16384, and rejects non-numeric values')
 }
 
 {
@@ -1250,4 +1254,88 @@ function timeoutRace(promise, ms, label) {
     }
   )
   console.log('PASS OPENAI_JSON_MODE prompt appends JSON instruction without response_format; off leaves request untouched')
+}
+
+{
+  const baseEnv = {
+    OPENAI_API_KEY: 'unit-key',
+    OPENAI_BASE_URL: 'https://upstream.example',
+    OPENAI_MODEL: 'deepseek-flash',
+    AI_ALLOWED_MODELS: ' deepseek-flash, qwen-flash ,qwen-flash,bad-model '
+  }
+  const health = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), baseEnv)
+  const healthPayload = await health.json()
+  assert.equal(healthPayload.model, 'deepseek-flash')
+  assert.deepEqual(healthPayload.models, ['deepseek-flash', 'qwen-flash', 'bad-model'])
+
+  const defaultOnly = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), {
+    ...baseEnv,
+    AI_ALLOWED_MODELS: ''
+  })
+  assert.deepEqual((await defaultOnly.json()).models, ['deepseek-flash'])
+
+  const fallbackModel = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), {
+    OPENAI_API_KEY: 'unit-key'
+  })
+  const fallbackPayload = await fallbackModel.json()
+  assert.equal(fallbackPayload.model, 'gpt-4o-mini')
+  assert.deepEqual(fallbackPayload.models, ['gpt-4o-mini'])
+
+  const models = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      models.push(body.model)
+      if (body.stream) {
+        return makeSseResponse(async (send) => {
+          send(sseBlock({ choices: [{ delta: { content: '选' } }] }))
+          send(sseBlock({ choices: [{ delta: {}, finish_reason: 'stop' }] }) + sseBlock('[DONE]'))
+        }, init.signal)
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const allowed = await worker.fetch(chatRequest({ prompt: 'hi', model: 'qwen-flash' }), baseEnv)
+      assert.equal((await allowed.json()).model, 'qwen-flash')
+
+      const streamed = await worker.fetch(
+        chatRequest({ prompt: 'hi', model: 'qwen-flash', stream: true }),
+        baseEnv
+      )
+      const events = await readEvents(streamed)
+      assert.equal(events[0].type, 'meta')
+      assert.equal(events[0].model, 'qwen-flash')
+      assert.equal(events.at(-2).model, 'qwen-flash')
+
+      const denied = await worker.fetch(chatRequest({ prompt: 'hi', model: 'qwen-chat' }), baseEnv)
+      assert.equal((await denied.json()).model, 'deepseek-flash')
+
+      const missing = await worker.fetch(chatRequest({ prompt: 'hi' }), baseEnv)
+      assert.equal((await missing.json()).model, 'deepseek-flash')
+
+      const wrongType = await worker.fetch(chatRequest({ prompt: 'hi', model: 123 }), baseEnv)
+      assert.equal((await wrongType.json()).model, 'deepseek-flash')
+
+      const noList = await worker.fetch(chatRequest({ prompt: 'hi', model: 'qwen-flash' }), {
+        ...baseEnv,
+        AI_ALLOWED_MODELS: ''
+      })
+      assert.equal((await noList.json()).model, 'deepseek-flash')
+    }
+  )
+  assert.deepEqual(models, [
+    'qwen-flash',
+    'qwen-flash',
+    'deepseek-flash',
+    'deepseek-flash',
+    'deepseek-flash',
+    'deepseek-flash'
+  ])
+
+  const mockHealth = await worker.fetch(new Request(`${ORIGIN}/api/ai/health`), { AI_MOCK: '1' })
+  assert.deepEqual((await mockHealth.json()).models, ['mock'])
+  console.log('PASS model allowlist, fallback to default, SSE meta model, and health.models')
 }

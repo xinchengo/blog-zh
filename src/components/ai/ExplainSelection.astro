@@ -139,7 +139,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 </style>
 
 <script>
-  import { ask, errorText, getArticleRoot } from '../../scripts/ai'
+  import { AiError, ask, cacheKey, cached, errorText, getArticleRoot } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   class ExplainSelection extends HTMLElement {
@@ -242,23 +242,28 @@ const aiConfig = defineAiConfig(Astro.props.config)
       this.controller = controller
       const maxTokens =
         Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.explainSelection
+      const key = cacheKey('explain-selection', 2, { maxTokens }, [this.selection, this.context])
       try {
-        const result = await ask(
-          `请解释这篇博文中选中的段落：它是什么意思、在本文中为什么重要。用两三句中文纯文本回答，只依据上下文，不要编造。选中内容："${this.selection}"`,
-          '上下文段落：\n' + this.context,
-          {
-            endpoint: this.dataset.endpoint || undefined,
-            maxTokens,
-            signal: controller.signal,
-            stream: (delta: string) => {
-              if (this.controller !== controller) return
-              this.status.textContent = ''
-              this.out.textContent += delta
+        const result = await cached(key, async () => {
+          const text = await ask(
+            `请解释这篇博文中选中的段落：它是什么意思、在本文中为什么重要。用两三句中文纯文本回答，只依据上下文，不要编造。选中内容："${this.selection}"`,
+            '上下文段落：\n' + this.context,
+            {
+              endpoint: this.dataset.endpoint || undefined,
+              maxTokens,
+              signal: controller.signal,
+              stream: (delta: string) => {
+                if (this.controller !== controller) return
+                this.status.textContent = ''
+                this.out.textContent += delta
+              }
             }
-          }
-        )
+          )
+          if (typeof text !== 'string' || !text.trim()) throw new AiError('empty_response')
+          return text
+        })
         if (this.controller !== controller) return
-        if (typeof result === 'string' && result) this.out.textContent = result
+        this.out.textContent = result
         this.status.textContent = ''
       } catch (error) {
         if (this.controller !== controller) return

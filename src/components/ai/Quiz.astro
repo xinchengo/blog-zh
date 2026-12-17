@@ -23,6 +23,9 @@ const aiConfig = defineAiConfig(Astro.props.config)
 
 <style is:global>
   .pai-quiz {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
     margin-top: 1.5rem;
     padding: 1rem 1.1rem;
     border: 1px solid hsl(var(--border) / 1);
@@ -177,7 +180,7 @@ const aiConfig = defineAiConfig(Astro.props.config)
 </style>
 
 <script>
-  import { ask, cached, errorText, getArticleRoot, getArticleText, hashText } from '../../scripts/ai'
+  import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const PROMPT =
@@ -229,17 +232,18 @@ const aiConfig = defineAiConfig(Astro.props.config)
           return
         }
         const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.quiz
-        const key = 'quiz:v2:' + hashText(`${maxTokens}:${text}`)
+        const key = cacheKey('quiz', 2, { maxTokens }, text)
         try {
-          const res = await cached(key, () =>
-            ask(PROMPT, text, {
+          const questions = await cached(key, async () => {
+            const res = await ask(PROMPT, text, {
               endpoint: this.dataset.endpoint || undefined,
               json: true,
               maxTokens
             })
-          )
-          const questions = normalizeQuestions(res?.questions)
-          if (!questions.length) throw { code: 'bad_json' }
+            const normalized = normalizeQuestions(res?.questions)
+            if (!normalized.length) throw new AiError('bad_json')
+            return normalized
+          })
           list.replaceChildren(
             ...questions.map((question) => {
               const item = document.createElement('li')

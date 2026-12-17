@@ -46,6 +46,9 @@ const indexUrl = `${base}/llms.txt`
 <style is:global>
   .pai-aside,
   .pai-fit {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
     margin-top: 1.5rem;
     padding: 1rem 1.1rem;
     border: 1px solid hsl(var(--border) / 1);
@@ -190,7 +193,7 @@ const indexUrl = `${base}/llms.txt`
 </style>
 
 <script>
-  import { ask, errorText } from '../../scripts/ai'
+  import { AiError, ask, cached, cacheKey, errorText } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
   const PROMPT =
@@ -225,42 +228,59 @@ const indexUrl = `${base}/llms.txt`
         const about = input.value.trim()
         if (!about) return
         controller?.abort()
-        controller = new AbortController()
+        const active = new AbortController()
+        controller = active
         submit.disabled = true
         status.classList.remove('is-error')
         status.textContent = '正在读取文章目录…'
         try {
           const indexResponse = await fetch(this.dataset.index || '/llms.txt', {
-            signal: controller.signal
+            signal: active.signal
           })
           if (!indexResponse.ok) throw { code: 'network' }
           const index = (await indexResponse.text()).slice(0, 20000)
           status.textContent = '正在挑选文章…'
           const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.readerFit
-          const res = await ask(
-            PROMPT,
-            { reader: about, index },
-            {
-              endpoint: this.dataset.endpoint || undefined,
-              json: true,
-              maxTokens,
-              signal: controller.signal
-            }
+          const key = cacheKey(
+            'readerfit',
+            2,
+            { maxTokens },
+            `${about}\n\u0000\n${index}`
           )
-          const seen = new Set<string>()
-          const picks = (Array.isArray(res?.picks) ? res.picks : [])
-            .map((pick: any) => ({
-              title: typeof pick?.title === 'string' ? pick.title.trim() : '',
-              url: pathOf(pick?.url),
-              why: typeof pick?.why === 'string' ? pick.why.trim() : ''
-            }))
-            .filter((pick: { title: string; url: string | null; why: string }) => {
-              if (!pick.url || !pick.title) return false
-              if (seen.has(pick.url)) return false
-              seen.add(pick.url)
-              return true
-            })
-            .slice(0, 3)
+          const { picks, note } = await cached(
+            key,
+            async () => {
+              const res = await ask(
+                PROMPT,
+                { reader: about, index },
+                {
+                  endpoint: this.dataset.endpoint || undefined,
+                  json: true,
+                  maxTokens,
+                  signal: active.signal
+                }
+              )
+              if (!Array.isArray(res?.picks)) throw new AiError('bad_json')
+              const seen = new Set<string>()
+              const list = (res.picks as any[])
+                .map((pick: any) => ({
+                  title: typeof pick?.title === 'string' ? pick.title.trim() : '',
+                  url: pathOf(pick?.url),
+                  why: typeof pick?.why === 'string' ? pick.why.trim() : ''
+                }))
+                .filter((pick: { title: string; url: string | null; why: string }) => {
+                  if (!pick.url || !pick.title) return false
+                  if (seen.has(pick.url)) return false
+                  seen.add(pick.url)
+                  return true
+                })
+                .slice(0, 3)
+              const trimmedNote = typeof res?.note === 'string' ? res.note.trim() : ''
+              if (!list.length && !trimmedNote) throw new AiError('bad_json')
+              return { picks: list, note: trimmedNote }
+            },
+            { shouldCache: (value) => value.picks.length > 0 || Boolean(value.note) }
+          )
 
           list.replaceChildren(
             ...picks.map((pick: { title: string; url: string | null; why: string }) => {
@@ -281,12 +301,11 @@ const indexUrl = `${base}/llms.txt`
             })
           )
           list.hidden = picks.length === 0
-          status.textContent =
-            typeof res?.note === 'string' && res.note.trim()
-              ? res.note.trim()
-              : picks.length
-                ? ''
-                : '暂时没有找到特别合适的文章，换个描述试试。'
+          status.textContent = note
+            ? note
+            : picks.length
+              ? ''
+              : '暂时没有找到特别合适的文章，换个描述试试。'
         } catch (error) {
           if (error && typeof error === 'object' && (error as { name?: string }).name === 'AbortError') {
             return
@@ -297,7 +316,7 @@ const indexUrl = `${base}/llms.txt`
           status.textContent = errorText(error)
           status.classList.add('is-error')
         } finally {
-          submit.disabled = false
+          if (!active.signal.aborted) submit.disabled = false
         }
       })
     }

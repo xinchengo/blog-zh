@@ -12,6 +12,7 @@ interface Env {
   OPENAI_API_KEY?: string
   OPENAI_BASE_URL?: string
   OPENAI_MODEL?: string
+  AI_ALLOWED_MODELS?: string
   OPENAI_JSON_MODE?: string
   OPENAI_AUTH_MODE?: string
   UPSTREAM_TIMEOUT_MS?: string
@@ -23,14 +24,14 @@ interface Env {
 type Role = 'user' | 'assistant'
 type HistoryItem = { role: Role; content: string }
 
-const MAX_BODY_BYTES = 64 * 1024
+const MAX_BODY_BYTES = 96 * 1024
 const MAX_PROMPT_CHARS = 2000
-const MAX_INPUT_CHARS = 32000
+const MAX_INPUT_CHARS = 48000
 const MAX_SYSTEM_CHARS = 4000
 const MAX_HISTORY_ITEMS = 8
 const MAX_HISTORY_CONTENT = 4000
 const MIN_MAX_TOKENS = 64
-const MAX_MAX_TOKENS = 4096
+const MAX_MAX_TOKENS = 16384
 const DEFAULT_MAX_TOKENS = 400
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 45000
 const MIN_UPSTREAM_TIMEOUT_MS = 50
@@ -92,6 +93,33 @@ function hasLiveUpstreamConfig(env: Env): boolean {
     return Boolean((env.OPENAI_BASE_URL || '').trim() && (env.OPENAI_MODEL || '').trim())
   }
   return Boolean((env.OPENAI_API_KEY || '').trim())
+}
+
+function defaultModel(env: Env): string {
+  const raw = (env.OPENAI_MODEL || '').trim()
+  return raw || 'gpt-4o-mini'
+}
+
+function allowedModels(env: Env): string[] {
+  const models: string[] = []
+  const seen = new Set<string>()
+  const add = (value: string) => {
+    const id = value.trim()
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    models.push(id)
+  }
+  add(defaultModel(env))
+  for (const item of (env.AI_ALLOWED_MODELS || '').split(',')) add(item)
+  return models
+}
+
+function resolveModel(env: Env, requested: unknown): string {
+  const fallback = defaultModel(env)
+  if (typeof requested !== 'string') return fallback
+  const candidate = requested.trim()
+  if (!candidate) return fallback
+  return allowedModels(env).includes(candidate) ? candidate : fallback
 }
 
 function upstreamErrorStatus(code: string): number {
@@ -759,6 +787,7 @@ async function handleLive(
     system: string
     history: HistoryItem[]
     maxTokens: number
+    model: string
     wantsJson: boolean
     stream: boolean
   },
@@ -769,7 +798,7 @@ async function handleLive(
   }
   const authMode = upstreamAuthMode(env)
   const apiKey = (env.OPENAI_API_KEY || '').trim()
-  const model = (env.OPENAI_MODEL || 'gpt-4o-mini').trim() || 'gpt-4o-mini'
+  const model = payload.model
   const meta = { mode: 'live', model, mock: false }
   const messages: Array<{ role: string; content: string }> = []
   if (payload.system) messages.push({ role: 'system', content: payload.system })
@@ -1075,7 +1104,13 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
     )
   }
 
-  return handleLive(env, cors, { prompt, input, system, history, maxTokens, wantsJson, stream }, request.signal)
+  const model = resolveModel(env, body.model)
+  return handleLive(
+    env,
+    cors,
+    { prompt, input, system, history, maxTokens, model, wantsJson, stream },
+    request.signal
+  )
 }
 
 const worker = {
@@ -1113,7 +1148,8 @@ const worker = {
           ok: true,
           mode: mock ? 'mock' : 'live',
           configured: mock ? true : hasLiveUpstreamConfig(env),
-          model: mock ? 'mock' : (env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
+          model: mock ? 'mock' : defaultModel(env),
+          models: mock ? ['mock'] : allowedModels(env),
           rateLimit: Boolean(env.AI_RATE_LIMITER),
           vpc: Boolean(env.AI_UPSTREAM),
           time: new Date().toISOString()

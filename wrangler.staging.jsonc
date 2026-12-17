@@ -22,6 +22,7 @@
   "vars": {
     "OPENAI_BASE_URL": "https://api.llm.ustc.edu.cn/v1",
     "OPENAI_MODEL": "deepseek-flash",
+    "AI_ALLOWED_MODELS": "deepseek-flash,deepseek-flash-2,qwen-flash,qwen3.8-flash-next,qwen3.8-flash-next-2,glm-5.3-flash",
     "OPENAI_JSON_MODE": "response_format"
   },
   "ratelimits": [

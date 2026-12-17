@@ -29,6 +29,9 @@ const indexUrl = `${base}/llms.txt`
 
 <style is:global>
   .pai-aside {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
     margin-top: 1.5rem;
     padding: 1rem 1.1rem;
     border: 1px solid hsl(var(--border) / 1);
@@ -135,7 +138,7 @@ const indexUrl = `${base}/llms.txt`
 </style>
 
 <script>
-  import { ask, cached, errorText, getArticleRoot, getArticleText, hashText } from '../../scripts/ai'
+  import { AiError, ask, cached, cacheKey, errorText, getArticleRoot, getArticleText } from '../../scripts/ai'
   import type { AiMeta } from '../../scripts/ai'
   import { defaultAiConfig } from '../../ai.config'
 
@@ -176,38 +179,48 @@ const indexUrl = `${base}/llms.txt`
           if (!text) throw { code: 'empty_response' }
           const maxTokens = Number(this.dataset.maxTokens) || defaultAiConfig.maxTokens.readNext
           const current = this.dataset.current || location.pathname
-          const key = 'next:v2:' + hashText(`${maxTokens}:${current}:${text.slice(0, 500)}`)
-          status.textContent = '正在挑选文章…'
-          const res = await cached(key, () =>
-            ask(
-              PROMPT,
-              { index, finished_post: text },
-              {
-                endpoint: this.dataset.endpoint || undefined,
-                json: true,
-                maxTokens,
-                onMeta: (meta: AiMeta) => {
-                  void meta
-                }
-              }
-            )
-          )
           const currentPath = normalize(pathOf(current) || current)
-          const seen = new Set<string>()
-          const picks = (Array.isArray(res?.picks) ? res.picks : [])
-            .map((pick: any) => ({
-              title: typeof pick?.title === 'string' ? pick.title.trim() : '',
-              url: pathOf(pick?.url),
-              why: typeof pick?.why === 'string' ? pick.why.trim() : ''
-            }))
-            .filter((pick: { title: string; url: string | null; why: string }) => {
-              if (!pick.url || !pick.title) return false
-              const normalized = normalize(pick.url)
-              if (normalized === currentPath || seen.has(normalized)) return false
-              seen.add(normalized)
-              return true
-            })
-            .slice(0, 3)
+          const key = cacheKey(
+            'readnext',
+            2,
+            { maxTokens, current: currentPath },
+            `${index}\n\u0000\n${text}`
+          )
+          status.textContent = '正在挑选文章…'
+          const picks = await cached(
+            key,
+            async () => {
+              const res = await ask(
+                PROMPT,
+                { index, finished_post: text },
+                {
+                  endpoint: this.dataset.endpoint || undefined,
+                  json: true,
+                  maxTokens,
+                  onMeta: (meta: AiMeta) => {
+                    void meta
+                  }
+                }
+              )
+              if (!Array.isArray(res?.picks)) throw new AiError('bad_json')
+              const seen = new Set<string>()
+              return (res.picks as any[])
+                .map((pick: any) => ({
+                  title: typeof pick?.title === 'string' ? pick.title.trim() : '',
+                  url: pathOf(pick?.url),
+                  why: typeof pick?.why === 'string' ? pick.why.trim() : ''
+                }))
+                .filter((pick: { title: string; url: string | null; why: string }) => {
+                  if (!pick.url || !pick.title) return false
+                  const normalized = normalize(pick.url)
+                  if (normalized === currentPath || seen.has(normalized)) return false
+                  seen.add(normalized)
+                  return true
+                })
+                .slice(0, 3)
+            },
+            { shouldCache: (value) => value.length > 0 }
+          )
 
           list.replaceChildren(
             ...picks.map((pick: { title: string; url: string | null; why: string }) => {

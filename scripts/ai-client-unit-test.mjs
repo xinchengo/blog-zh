@@ -8,12 +8,18 @@ const {
   AiError,
   errorText,
   cached,
+  cacheKey,
+  getSelectedModel,
+  setSelectedModel,
+  getEffectiveModel,
+  refreshToc,
   parseJsonLoose,
   sanitizeHtml,
   rewriteBlocks,
   restoreBlocks,
   hashText
 } = await import('../src/scripts/ai.ts')
+const { defaultAiConfig } = await import('../src/ai.config.ts')
 
 const encoder = new TextEncoder()
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -326,22 +332,33 @@ async function expectAiError(fn, code) {
 }
 
 {
-  const original = globalThis.sessionStorage
+  const original = globalThis.localStorage
+  const prefix = 'pai:cache:v1:'
   try {
     const store = new Map()
     let getThrows = false
     let setThrows = false
-    globalThis.sessionStorage = {
+    globalThis.localStorage = {
+      get length() {
+        return store.size
+      },
+      key(index) {
+        return [...store.keys()][index] ?? null
+      },
       getItem(key) {
         if (getThrows) throw new Error('storage denied')
         return store.get(key) ?? null
       },
       setItem(key, value) {
         if (setThrows) throw new Error('QuotaExceededError')
-        store.set(key, value)
+        store.set(key, String(value))
+      },
+      removeItem(key) {
+        store.delete(key)
       }
     }
-    store.set('ai:bad', '{not valid json')
+
+    store.set(prefix + 'bad', '{not valid json')
     let calls = 0
     const recovered = await cached('bad', async () => {
       calls += 1
@@ -349,7 +366,10 @@ async function expectAiError(fn, code) {
     })
     assert.deepEqual(recovered, { value: 1 })
     assert.equal(calls, 1)
-    assert.equal(store.get('ai:bad'), JSON.stringify({ value: 1 }))
+    const savedEntry = JSON.parse(store.get(prefix + 'bad'))
+    assert.deepEqual(savedEntry.v, { value: 1 })
+    assert.equal(typeof savedEntry.t, 'number')
+    assert.ok(savedEntry.e > savedEntry.t)
 
     const hit = await cached('bad', async () => {
       calls += 1
@@ -357,6 +377,37 @@ async function expectAiError(fn, code) {
     })
     assert.deepEqual(hit, { value: 1 })
     assert.equal(calls, 1)
+
+    store.set(prefix + 'expired', JSON.stringify({ t: 1, e: 2, v: { old: true } }))
+    const refreshed = await cached('expired', async () => ({ fresh: true }))
+    assert.deepEqual(refreshed, { fresh: true })
+    assert.equal(JSON.parse(store.get(prefix + 'expired')).v.fresh, true)
+
+    store.set(prefix + 'ttl', JSON.stringify({ t: Date.now(), e: Date.now() - 1, v: 'old' }))
+    const ttlValue = await cached('ttl', async () => 'new', { ttlMs: 5000 })
+    assert.equal(ttlValue, 'new')
+    assert.ok(JSON.parse(store.get(prefix + 'ttl')).e > Date.now())
+
+    const skipped = await cached(
+      'skip',
+      async () => [],
+      { shouldCache: (value) => value.length > 0 }
+    )
+    assert.deepEqual(skipped, [])
+    assert.equal(store.has(prefix + 'skip'), false)
+
+    await cached('nullish', async () => null)
+    assert.equal(store.has(prefix + 'nullish'), false)
+
+    await expectAiError(
+      () =>
+        cached('err', async () => {
+          throw new AiError('bad_json')
+        }),
+      'bad_json'
+    )
+    assert.equal(store.has(prefix + 'err'), false)
+    assert.equal(await cached('err', async () => 'ok'), 'ok')
 
     getThrows = true
     const unreadable = await cached('missing', async () => ({ value: 3 }))
@@ -366,12 +417,114 @@ async function expectAiError(fn, code) {
     setThrows = true
     const quota = await cached('quota', async () => ({ value: 4 }))
     assert.deepEqual(quota, { value: 4 })
-    assert.equal(store.has('ai:quota'), false)
-    console.log('PASS cached handles malformed JSON, storage read errors, and quota write failures')
+    assert.equal(store.has(prefix + 'quota'), false)
+    setThrows = false
+
+    store.clear()
+    for (let i = 0; i < 85; i += 1) {
+      store.set(prefix + 'old' + i, JSON.stringify({ t: i, e: Date.now() + 60000, v: i }))
+    }
+    await cached('new', async () => 'fresh')
+    let count = 0
+    for (const key of store.keys()) if (key.startsWith(prefix)) count += 1
+    assert.ok(count <= 80, `expected at most 80 cached entries, got ${count}`)
+    assert.equal(store.has(prefix + 'old0'), false)
+    assert.ok(store.has(prefix + 'new'))
+    console.log(
+      'PASS cached uses localStorage envelope, handles malformed/expired/ttl/shouldCache/errors/quota and prunes entries'
+    )
   } finally {
-    if (original === undefined) delete globalThis.sessionStorage
-    else globalThis.sessionStorage = original
+    if (original === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = original
   }
+}
+
+{
+  const same = cacheKey('tldr', 2, { maxTokens: 600 }, 'same text')
+  assert.equal(same, cacheKey('tldr', 2, { maxTokens: 600 }, 'same text'))
+  assert.equal(
+    same,
+    cacheKey('tldr', 2, { maxTokens: 600 }, 'same text', defaultAiConfig.defaultModel)
+  )
+  assert.notEqual(same, cacheKey('tldr', 3, { maxTokens: 600 }, 'same text'))
+  assert.notEqual(same, cacheKey('tldr', 2, { maxTokens: 601 }, 'same text'))
+  assert.notEqual(same, cacheKey('tldr', 2, { maxTokens: 600 }, 'same text!'))
+  assert.notEqual(same, cacheKey('quiz', 2, { maxTokens: 600 }, 'same text'))
+  assert.notEqual(same, cacheKey('tldr', 2, { maxTokens: 600 }, ['same', 'text']))
+  const modelA = cacheKey('tldr', 2, { maxTokens: 600 }, 'same text', 'qwen-flash')
+  const modelB = cacheKey('tldr', 2, { maxTokens: 600 }, 'same text', 'deepseek-flash')
+  assert.notEqual(modelA, modelB)
+  assert.ok(modelA.startsWith('tldr:v2:qwen-flash:'))
+  assert.ok(!modelA.includes('same text'))
+  console.log('PASS cacheKey isolates task/version/model/options/content without embedding content')
+}
+
+{
+  const original = globalThis.localStorage
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  }
+  const previousModels = defaultAiConfig.models
+  const previousDefault = defaultAiConfig.defaultModel
+  try {
+    defaultAiConfig.models = [
+      { id: 'deepseek-flash', label: 'DeepSeek Flash' },
+      { id: 'qwen-flash', label: 'Qwen Flash' }
+    ]
+    defaultAiConfig.defaultModel = 'deepseek-flash'
+    assert.equal(getSelectedModel(), '')
+    assert.equal(getEffectiveModel(), 'deepseek-flash')
+    const defaultKey = cacheKey('tldr', 2, {}, 'text')
+    assert.ok(defaultKey.startsWith('tldr:v2:deepseek-flash:'))
+
+    store.set('ai:model', 'qwen-flash')
+    assert.equal(getSelectedModel(), 'qwen-flash')
+    assert.equal(getEffectiveModel(), 'qwen-flash')
+    assert.equal(getEffectiveModel('deepseek-flash'), 'deepseek-flash')
+    const selectedKey = cacheKey('tldr', 2, {}, 'text')
+    assert.ok(selectedKey.startsWith('tldr:v2:qwen-flash:'))
+    assert.notEqual(defaultKey, selectedKey)
+
+    store.set('ai:model', 'not-allowed')
+    assert.equal(getSelectedModel(), '')
+    assert.equal(getEffectiveModel(), 'deepseek-flash')
+
+    setSelectedModel('qwen-flash')
+    assert.equal(store.get('ai:model'), 'qwen-flash')
+    assert.equal(getEffectiveModel(), 'qwen-flash')
+    assert.equal(cacheKey('tldr', 2, {}, 'text'), selectedKey)
+
+    setSelectedModel('')
+    assert.equal(store.has('ai:model'), false)
+    assert.equal(getEffectiveModel(), 'deepseek-flash')
+
+    const sentModels = []
+    await withFetch(
+      async (url, init) => {
+        sentModels.push(JSON.parse(init.body).model)
+        return new Response(JSON.stringify({ text: 'ok', mode: 'live', model: 'default' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      },
+      async () => {
+        await ask('hi')
+        setSelectedModel('qwen-flash')
+        await ask('hi')
+        await ask('hi', null, { model: 'deepseek-flash' })
+      }
+    )
+    assert.deepEqual(sentModels, ['deepseek-flash', 'qwen-flash', 'deepseek-flash'])
+  } finally {
+    defaultAiConfig.models = previousModels
+    defaultAiConfig.defaultModel = previousDefault
+    if (original === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = original
+  }
+  console.log('PASS model selection stores in localStorage, falls back to default, and ask sends effective model')
 }
 
 {
@@ -520,33 +673,43 @@ async function expectAiError(fn, code) {
   assert.equal(blocks[0].innerHTML.includes('script'), false)
   assert.equal(blocks[1].innerHTML.includes('onclick'), false)
   assert.equal(blocks[1].innerHTML.includes('javascript:'), false)
+  assert.equal(events.length, 1)
+  assert.equal(events[0].type, 'ai:content-updated')
+  assert.equal(events[0].bubbles, true)
 
   restoreBlocks(root)
   assert.equal(root.innerHTML, rootHtml)
+  assert.equal(blocks[0].innerHTML, '<p>Hello <code>x</code></p>')
+  assert.equal(blocks[1].innerHTML, '<p>Second</p>')
   assert.equal(root.dataset.original, undefined)
   assert.equal(root.dataset.rewritten, undefined)
-  assert.equal(events.length, 1)
-  assert.equal(events[0].type, 'ai:content-restored')
-  assert.equal(events[0].bubbles, true)
+  assert.equal(events.length, 2)
+  assert.equal(events[1].type, 'ai:content-restored')
+  assert.equal(events[1].bubbles, true)
   restoreBlocks(root)
-  assert.equal(events.length, 1)
-  console.log('PASS rewriteBlocks sanitizes model HTML, reports progress, saves original, restoreBlocks restores and emits event')
+  assert.equal(events.length, 2)
+  console.log('PASS rewriteBlocks sanitizes model HTML, reports progress, restores blocks in place and emits events')
 }
 
 {
-  const big = 'x'.repeat(4000)
-  const blocks = [0, 1, 2].map((index) => ({
-    innerHTML: `<p>${String(index)}${big}</p>`,
-    textContent: `${index}${big}`,
-    closest: () => null,
-    matches: () => false,
-    querySelector: () => null
-  }))
-  const root = {
-    innerHTML: blocks.map((block) => block.innerHTML).join(''),
-    dataset: {},
-    querySelectorAll: () => blocks,
-    dispatchEvent: () => true
+  const big = 'x'.repeat(5000)
+  const makeRoot = () => {
+    const blocks = [0, 1, 2].map((index) => ({
+      innerHTML: `<p>${String(index)}${big}</p>`,
+      textContent: `${index}${big}`,
+      closest: () => null,
+      matches: () => false,
+      querySelector: () => null
+    }))
+    return {
+      blocks,
+      root: {
+        innerHTML: blocks.map((block) => block.innerHTML).join(''),
+        dataset: {},
+        querySelectorAll: () => blocks,
+        dispatchEvent: () => true
+      }
+    }
   }
   const payloads = []
   const progress = []
@@ -561,17 +724,35 @@ async function expectAiError(fn, code) {
       )
     },
     async () => {
+      const { root } = makeRoot()
       await rewriteBlocks(root, 'tr', (done, total) => progress.push([done, total]))
+      assert.deepEqual(payloads, [2, 1])
+      assert.deepEqual(progress, [
+        [2, 3],
+        [3, 3]
+      ])
     }
   )
-  assert.deepEqual(payloads, [1, 1, 1])
-  assert.deepEqual(progress, [
-    [1, 3],
-    [2, 3],
-    [3, 3]
-  ])
-  assert.ok(blocks.every((block) => block.innerHTML.startsWith('<p>译')))
-  console.log('PASS rewriteBlocks splits blocks larger than 6000 chars into sequential batches')
+
+  const configuredPayloads = []
+  await withFetch(
+    async (url, init) => {
+      const body = JSON.parse(init.body)
+      configuredPayloads.push(body.input.blocks.length)
+      const parsed = { blocks: body.input.blocks.map((html) => html.replace('>', '>译')) }
+      return new Response(
+        JSON.stringify({ text: JSON.stringify(parsed), json: parsed }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    },
+    async () => {
+      const { blocks, root } = makeRoot()
+      await rewriteBlocks(root, 'tr', undefined, { batchChars: 6000 })
+      assert.deepEqual(configuredPayloads, [1, 1, 1])
+      assert.ok(blocks.every((block) => block.innerHTML.startsWith('<p>译')))
+    }
+  )
+  console.log('PASS rewriteBlocks batches at configurable translateBatchChars (default 12000) and applies batchChars override')
 }
 
 {
@@ -613,4 +794,97 @@ async function expectAiError(fn, code) {
   assert.notEqual(first, other)
   assert.ok(/^[a-z0-9]+$/.test(first))
   console.log('PASS client hashText is deterministic and content-sensitive')
+}
+
+{
+  const originalDocument = globalThis.document
+  const headings = [{ id: 'intro' }, { id: 'next' }]
+  const toc = {
+    headings: [],
+    headingProgress: { intro: 100, stale: 50 },
+    updates: 0,
+    updatePositionAndStyle() {
+      this.updates += 1
+    }
+  }
+  globalThis.document = {
+    querySelector: (selector) => (selector === 'toc-heading' ? toc : null),
+    querySelectorAll: (selector) => (selector.includes('article h1') ? headings : [])
+  }
+  try {
+    refreshToc()
+    assert.deepEqual(toc.headings, headings)
+    assert.equal(toc.headings.length, 2)
+    assert.equal(toc.updates, 1)
+    assert.equal(toc.headingProgress.intro, 100)
+    assert.equal('stale' in toc.headingProgress, false)
+    globalThis.document.querySelector = () => null
+    refreshToc()
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+  console.log('PASS refreshToc rebuilds heading cache, clears stale progress and recomputes scroll spy')
+}
+
+{
+  function makeHeadingBlock() {
+    let html = '原标题<a class="anchor" href="#intro">#</a>'
+    let anchors = []
+    const parse = (value) => {
+      const match = value.match(/<a[^>]*class="anchor"[^>]*>.*?<\/a>/)
+      return match
+        ? [
+            {
+              outerHTML: match[0],
+              remove() {
+                html = html.replace(match[0], '')
+                anchors = anchors.filter((item) => item !== this)
+              }
+            }
+          ]
+        : []
+    }
+    anchors = parse(html)
+    return {
+      id: 'intro',
+      get innerHTML() {
+        return html
+      },
+      set innerHTML(value) {
+        html = String(value)
+        anchors = parse(html)
+      },
+      textContent: '原标题',
+      closest: () => null,
+      matches: (selector) => selector.includes('h1'),
+      querySelector: (selector) => (selector === 'a.anchor' ? anchors[0] ?? null : null),
+      querySelectorAll: (selector) => (selector === 'a.anchor' ? [...anchors] : [])
+    }
+  }
+  const heading = makeHeadingBlock()
+  const root = {
+    innerHTML: heading.innerHTML,
+    dataset: {},
+    querySelectorAll: () => [heading],
+    dispatchEvent: () => true
+  }
+  const payload = JSON.stringify({
+    blocks: ['新标题<a class="anchor" href="#wrong">x</a>']
+  })
+  await withFetch(
+    async () =>
+      new Response(JSON.stringify({ text: payload, json: JSON.parse(payload) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      }),
+    async () => {
+      await rewriteBlocks(root, 'tr')
+    }
+  )
+  assert.equal(heading.id, 'intro')
+  assert.ok(heading.innerHTML.startsWith('新标题'))
+  assert.equal(heading.innerHTML.includes('#wrong'), false)
+  assert.equal(heading.innerHTML.includes('<a'), false)
+  console.log('PASS rewriteBlocks keeps heading id and removes model-injected heading anchors')
 }

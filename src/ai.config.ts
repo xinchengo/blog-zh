@@ -8,6 +8,11 @@ export type AiAuthorConfig = {
   persona: string
 }
 
+export type AiModel = {
+  id: string
+  label: string
+}
+
 export type AiMaxTokensConfig = {
   tldr: number
   author: number
@@ -26,6 +31,9 @@ export type AiConfig = {
   endpoint: string
   author: AiAuthorConfig
   languages: AiLanguage[]
+  defaultModel: string
+  models: AiModel[]
+  translateBatchChars: number
   maxTokens: AiMaxTokensConfig
 }
 
@@ -34,6 +42,9 @@ export type AiConfigOverrides = {
   endpoint?: string
   author?: Partial<AiAuthorConfig>
   languages?: AiLanguage[]
+  defaultModel?: string
+  models?: AiModel[]
+  translateBatchChars?: number
   maxTokens?: Partial<AiMaxTokensConfig>
 }
 
@@ -54,12 +65,22 @@ export const defaultAiConfig: AiConfig = {
     { code: 'fr', label: 'Français' },
     { code: 'pt-BR', label: 'Português' }
   ],
+  defaultModel: 'deepseek-flash',
+  models: [
+    { id: 'deepseek-flash', label: 'DeepSeek Flash' },
+    { id: 'deepseek-flash-2', label: 'DeepSeek Flash 2' },
+    { id: 'qwen-flash', label: 'Qwen Flash' },
+    { id: 'qwen3.8-flash-next', label: 'Qwen 3.8 Flash Next' },
+    { id: 'qwen3.8-flash-next-2', label: 'Qwen 3.8 Flash Next 2' },
+    { id: 'glm-5.3-flash', label: 'GLM 5.3 Flash' }
+  ],
+  translateBatchChars: 12000,
   maxTokens: {
     tldr: 600,
     author: 700,
     askBlog: 700,
     share: 4000,
-    translate: 4000,
+    translate: 8000,
     explainSelection: 1000,
     explainCode: 1000,
     quiz: 4000,
@@ -79,6 +100,9 @@ export function defineAiConfig(overrides: AiConfigOverrides = {}): AiConfig {
     languages: (overrides.languages ?? defaultAiConfig.languages).map((language) => ({
       ...language
     })),
+    defaultModel: overrides.defaultModel ?? defaultAiConfig.defaultModel,
+    models: (overrides.models ?? defaultAiConfig.models).map((model) => ({ ...model })),
+    translateBatchChars: overrides.translateBatchChars ?? defaultAiConfig.translateBatchChars,
     maxTokens: {
       tldr: overrides.maxTokens?.tldr ?? defaultAiConfig.maxTokens.tldr,
       author: overrides.maxTokens?.author ?? defaultAiConfig.maxTokens.author,
@@ -96,3 +120,8 @@ export function defineAiConfig(overrides: AiConfigOverrides = {}): AiConfig {
 }
 
 export const aiConfig: AiConfig = defaultAiConfig
+
+export function aiModelChoices(config: AiConfig = defaultAiConfig): AiModel[] {
+  const fallback = (config.defaultModel || '').trim()
+  return config.models.map((model) => ({ ...model })).filter((model) => model.id && model.id !== fallback)
+}
