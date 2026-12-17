@@ -59,10 +59,10 @@ OpenRouter 免费模型限额、Cloudflare Workers AI 免费额度/模型 ID 会
 ## 1. 只读预检（推荐先跑）
 
 ```bash
-cd /data/shared/astro-ai-blog-integration/final/blog-zh
+cd <blog-zh-repo>
 node scripts/go-live-preflight.mjs
 # 等价于显式指定：
-node scripts/go-live-preflight.mjs --plugin ../../astro-pure-ai --blog .
+node scripts/go-live-preflight.mjs --plugin <astro-pure-ai-repo> --blog .
 # 机器可读：node scripts/go-live-preflight.mjs --json
 ```
 
@@ -90,7 +90,7 @@ node scripts/go-live-preflight.mjs --plugin ../../astro-pure-ai --blog .
 2. 推送插件 `main`（不要将 token 拼入 remote URL）：
 
    ```bash
-   cd /data/shared/astro-ai-blog-integration/astro-pure-ai
+   cd <astro-pure-ai-repo>
    git status --short --branch       # main，工作区干净
    git remote -v                     # 无 origin 时添加：
    git remote add origin https://git.lixinchen.com/xinchengo/astro-pure-ai.git
@@ -100,7 +100,7 @@ node scripts/go-live-preflight.mjs --plugin ../../astro-pure-ai --blog .
 ## 3. 推送 `blog-zh` 的 `feat/astro-ai`（不碰 `main`）
 
 ```bash
-cd /data/shared/astro-ai-blog-integration/final/blog-zh
+cd <blog-zh-repo>
 git status --short --branch         # feat/astro-ai，工作区干净，无 .dev.vars
 git remote -v                       # origin 已指向 https://git.lixinchen.com/xinchengo/blog-zh.git
 git fetch origin
@@ -126,7 +126,7 @@ git push -u origin feat/astro-ai    # 只推特性分支
 ## 4. 本地构建/单测与 staging 无 Key 冒烟
 
 ```bash
-cd /data/shared/astro-ai-blog-integration/final/blog-zh
+cd <blog-zh-repo>
 npx --yes pnpm@10 install --frozen-lockfile
 npx --yes pnpm@10 build
 node --experimental-strip-types scripts/config-unit-test.mjs
@@ -234,17 +234,17 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 
 已完成并验证：
 
-- `astro-pure-ai` 仓库已推送 `main`（`5e2c2e0` 已同步实测 `the-llm-api` VPC Service、`https://api.llm.ustc.edu.cn/v1`、`deepseek-flash` 示例配置，并包含本轮扩展组件/Worker/写作脚本改动）；`blog-zh` 的 `feat/astro-ai` 已推送，`main` 未改动（远端仍为基线 `5979052`）。
+- `astro-pure-ai` 仓库已推送 `main`（`c238614` 已同步实测 `the-llm-api` VPC Service、`https://api.llm.ustc.edu.cn/v1`、`deepseek-flash` 示例配置，并包含本轮扩展组件/Worker/写作脚本及 JSON 自动 SSE 流式与默认 `maxTokens` 修正）；`blog-zh` 的 `feat/astro-ai` 已推送（最新 `061bf67`），`main` 未改动（远端仍为基线 `5979052`）。
 - 临时 Cloudflare 探测工作流/脚本已清除；部署只保留正式 `deploy.yml` 与 `deploy-staging.yml`。
-- Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（`/data/.env` 第二个 key，未回显、未入库），`deploy-staging.yml` 已同步为 staging Worker secret。run76 经 `the-llm-api` VPC Service 实测 token2：`POST https://api.llm.ustc.edu.cn/v1/chat/completions`（model `deepseek-flash`，非流式）HTTP 200、`GET /v1/models` HTTP 200（模型列表包含 `deepseek-flash`）。证据 `evidence/vpc/run76`。
+- Forgejo 仓库 secret `OPENAI_API_KEY` 已写入（来自授权提供的第二个 token，未回显、未入库），`deploy-staging.yml` 已同步为 staging Worker secret。run76 经 `the-llm-api` VPC Service 实测 token2：`POST https://api.llm.ustc.edu.cn/v1/chat/completions`（model `deepseek-flash`，非流式）HTTP 200、`GET /v1/models` HTTP 200（模型列表包含 `deepseek-flash`）。证据 `evidence/vpc/run76`。
 - `the-llm-api`（service_id `01a2814e-002d-7351-ad7b-1abd5e721302`）最新配置已生效：host `api.llm.ustc.edu.cn`，http/80 + https/443，TLS `verify_full`，updated_at `2026-12-17T00:49:44Z`，经 tunnel `66cfa594-24e4-4819-8d79-cbf2a9456d3f`。另一 Service `llm-api`（`01a28148-db5f-7cc0-a305-d09c1290ea90`，127.0.0.1:8790 HTTP）不再用于 staging。
 - `deploy-staging.yml` 最近一次部署成功：staging Worker `blog-zh-ai-staging` 地址 `https://blog-zh-ai-staging.x7o.workers.dev`；`wrangler.staging.jsonc` 已删除 `AI_MOCK`，指向 `the-llm-api`、`OPENAI_BASE_URL=https://api.llm.ustc.edu.cn/v1`、`OPENAI_MODEL=deepseek-flash`、`OPENAI_JSON_MODE=response_format`。
 - staging 实测（沙箱 HTTP/80 访问 + WebFetch 复核 HTTPS `/api/ai/health`）：
   - `GET /api/ai/health` → 200 `{"ok":true,"mode":"live","configured":true,"model":"deepseek-flash","rateLimit":true,"vpc":true}`；
   - `POST /api/ai/chat` SSE 对话 → 200 `text/event-stream`，`meta(mode:"live",model:"deepseek-flash")` → `delta` → `done` → `[DONE]`；
   - 三句话摘要（TLDR payload）与问作者（author persona payload）SSE → 均 200，live SSE 完整返回；
-  - `deepseek-flash` 会输出 reasoning tokens，原前端 `maxTokens` 240 会把摘要截断；现已把全部 `maxTokens` 集中到 `src/ai.config.ts`（tldr 600、author 700、askBlog 700、share 4000、translate 4000、explainSelection 1000、explainCode 1000、quiz 4000、readNext 4000、readerFit 4000，可通过 `defaultAiConfig` 或组件 `config` prop 在 Worker 上限 4096 内调整；`languages` 默认 7 种并可覆盖），并用 `maxTokens` 600 实测摘要完整三句输出。前端 `ask()` 的 `json: true` 请求自动走 SSE 流式传输并在结束后解析 JSON，避免 reasoning 模型超过 Worker 非流式超时。证据 `evidence/vpc/live2/`。
-- 扩展功能（本轮）：`src/ai.config.ts` 增加 `languages`（en/zh-Hans/es/ja/de/fr/pt-BR）与 10 项 `maxTokens`；`ai.ts` 增加 `parseJsonLoose`/`sanitizeHtml`/`rewriteBlocks`/`restoreBlocks`/`getArticleText`/`copyText`；`PostAiTools` 增加分享草稿（X/Thread/LinkedIn）与原地翻译（语言下拉，分批 6000 HTML 字符，失败/原文恢复）；新增 `ReadNext`/`ReaderFit`/`ExplainSelection`/`CodeExplain`/`Quiz` 组件；`content.config.ts` 与 `BlogPost.astro` 增加 frontmatter `ai` 开关与 `takeaways` 要点速览；首页新增 `ReaderFit`；新增 `scripts/lib.mjs`、`ai-meta.mjs`、`ai-alt.mjs`（`.ai-cache/` 已忽略）；Worker `maxTokens` 上限提升为 4096 并支持解析围栏 JSON。单测 66 项全过，`pnpm build`（astro-pure check + astro check + astro build）0 error/0 warning；插件 `astro-pure-ai` `main` 与 `blog-zh` `feat/astro-ai` 同步更新并推送 staging 验证（详见 `AI_INTEGRATION.md` 当前状态与 `evidence/vpc/`）。
+  - 扩展功能真实验证（run 81 / `061bf67`，证据 `evidence/vpc/run81/`）：`/api/ai/chat` 以 `stream:true` 验证翻译 `{blocks:[...]}`、测验 `{questions:[...]}`、划词解释、代码解释、分享 `{x,thread,linkedin}`、ReadNext/ReaderFit `{picks:[3]}` 均 200 且 JSON 可解析（耗时约 6–69s，`deepseek-flash` reasoning 模型；偶发瞬时 `upstream_unreachable` 重试可成功；staging 每 IP 20 次/60s 限流）；文章/首页 HTML 标记与 token 属性均符合预期。`deepseek-flash` 会输出 reasoning tokens，默认 `maxTokens` 已提高为 tldr 600、author/askBlog 700、explainSelection/explainCode 1000、share/translate/quiz/readNext/readerFit 4000（可在 `src/ai.config.ts` 或组件 `config` prop 于 Worker 上限 4096 内调整）；前端 `ask()` 的 `json: true` 请求自动走 SSE 流式传输并在结束后解析 JSON，避免 reasoning 模型超过 Worker 非流式超时。证据 `evidence/vpc/live2/`、`evidence/vpc/run81/`。
+- 扩展功能（本轮）：`src/ai.config.ts` 增加 `languages`（en/zh-Hans/es/ja/de/fr/pt-BR）与 10 项 `maxTokens`；`ai.ts` 增加 `parseJsonLoose`/`sanitizeHtml`/`rewriteBlocks`/`restoreBlocks`/`getArticleText`/`copyText`；`PostAiTools` 增加分享草稿（X/Thread/LinkedIn）与原地翻译（语言下拉，分批 6000 HTML 字符，失败/原文恢复）；新增 `ReadNext`/`ReaderFit`/`ExplainSelection`/`CodeExplain`/`Quiz` 组件；`content.config.ts` 与 `BlogPost.astro` 增加 frontmatter `ai` 开关与 `takeaways` 要点速览；首页新增 `ReaderFit`；新增 `scripts/lib.mjs`、`ai-meta.mjs`、`ai-alt.mjs`（`.ai-cache/` 已忽略）；Worker `maxTokens` 上限提升为 4096 并支持解析围栏 JSON；前端 `json: true` 请求自动走 SSE 流式；默认 `maxTokens` 为 `tldr` 600、`author`/`askBlog` 700、`explainSelection`/`explainCode` 1000、`share`/`translate`/`quiz`/`readNext`/`readerFit` 4000。单测 66 项全过，`pnpm build`（astro-pure check + astro check + astro build）0 error/0 warning；插件 `astro-pure-ai` `main` 与 `blog-zh` `feat/astro-ai` 同步更新并推送 staging 验证（详见 `AI_INTEGRATION.md` 当前状态与 `evidence/vpc/`）。
 - 本地无 key 真实验证（Round 4）：`wrangler dev` 用 OVHcloud AI Endpoints 匿名端点（`OPENAI_AUTH_MODE=none`，临时 `.dev.vars` 已删除）跑通 live health、非流式、流式 SSE 与浏览器三项功能；证据 `evidence/round4-*` 与 `REPORT.md` 第 11 节。
 - 临时诊断 Worker 已清理（workflow cleanup 成功）；所有日志/仓库/文档均未包含 key 值。
 
@@ -266,5 +266,5 @@ curl -sN -X POST https://<staging-host>/api/ai/chat \
 - 单测：config 4 + worker 33 + client 19 + scripts 10 = 66 项 PASS（`node --experimental-strip-types` / `node scripts/ai-scripts-unit-test.mjs`，无真实 key）；`scripts/ai-scripts-unit-test.mjs` 起临时本地 mock 上游验证 `ai:meta --dry` / `ai:alt --dry` 并清理 `.ai-cache` 新文件。
 - 构建：`npx --yes pnpm@10 build` 通过（Astro check 0 errors / 0 warnings）。
 - 组件 DATA 属性：`PostAiTools` 根含 `data-max-tokens-share`/`data-max-tokens-translate`/`data-endpoint`；`ReadNext`/`ReaderFit` 读 `data-index`（`/llms.txt`）；`Quiz` 默认不渲染（`ai.quiz: true` 才渲染）；`CodeExplain`/`ExplainSelection` 由 bottom slot 挂载；首页含 `reader-fit`。
-- staging 验证：health 应为 live/configured/`deepseek-flash`/`vpc:true`；文章 HTML 含 `data-act="share"`、`data-translate` 选项与 `read-next`/`code-explain`/`explain-selection` 标记；真实 `/api/ai/chat` 应覆盖翻译 `{blocks:[...]}` 同数量返回、分享、测验、推荐、读者方向推荐与流式解释（注意每 IP 20 次/60 秒限流；`deepseek-flash` reasoning tokens 与 `maxTokens` 4096 上限，若截断需调整批次/提示并记录）。
-- 写作脚本：`--dry` 不改文件；无 key 时 `requireKey` 打印固定提示并 exit 1；缓存不写 key、错误不回显上游 body。`ai:alt` 只处理本地图片，运行前确认上游可信。
+- staging 已验证（run 81，证据 `evidence/vpc/run81/`）：health 为 live/configured/`deepseek-flash`/`vpc:true`；文章 HTML 含 `data-act="share"`、`data-translate`、`data-max-tokens-share="4000"`/`data-max-tokens-translate="4000"`、`read-next`/`code-explain`/`explain-selection` 标记，首页含 `AI 推荐`/`reader-fit`（`quiz` 默认关闭未渲染）；真实 `/api/ai/chat` 以 `stream:true` 覆盖翻译、分享、测验、ReadNext、ReaderFit、划词解释、代码解释并返回可解析结果（reasoning 模型耗时约 6–69s）。尚未运行真实浏览器 UI 交互验证。
+- 写作脚本：`--dry` 不改文件；无 key 时 `requireKey` 打印固定提示并 exit 1；缓存不写 key、错误不回显上游 body。`ai:alt` 只处理本地图片，运行前确认上游可信。仅用临时 mock 上游完成 `--dry` 单测，未用真实 key 写入真实文章，也未验证 `ai:alt` 多模态真实上游。
