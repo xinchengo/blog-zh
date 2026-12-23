@@ -24,11 +24,3 @@ window.MathJax = {
     font: 'mathjax-fira',
   },
 };
-
-window.__typesetMath = () => {
-  if (!window.MathJax || !MathJax.startup || !MathJax.typesetPromise) return;
-  MathJax.startup.output.clearCache();
-  MathJax.typesetClear();
-  MathJax.texReset();
-  MathJax.typesetPromise();
-};

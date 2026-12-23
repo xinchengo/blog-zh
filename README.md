@@ -20,6 +20,23 @@ pnpm install
 pnpm dev
 ```
 
+### Markdown 写作预览
+
+在 macOS 或 Linux 下，停止普通开发服务器后运行：
+
+```bash
+pnpm dev:md
+```
+
+打开本地博客的文章页，在 VS Code 中编辑并保存 Markdown。Astro 更新内容集合后，预览会获取最新页面，只替换正文中有变化的区段，并对新增内容调用 MathJax。未改动的公式和图片通常会保留，页面无需整体刷新。
+
+- 修改标题、标签等 frontmatter、目录或交互组件后，请手动刷新页面。开发模板和样式时使用 `pnpm dev`，写作模式会关闭 Vite 的常规热更新。
+- 保存已有的 Markdown 或 MDX 文件后，写作模式会在 120 毫秒后尝试提前写入已解析的内容。若解析尚未完成，仍由 Astro 按默认节奏写入。这个优化依赖 Astro 6.4 的内容同步行为，不会修改依赖文件。
+- 写作模式监听 `.astro/data-store.json`，依赖当前 Astro 版本和主题的 `article #content` 结构。升级后若预览失效，可切回 `pnpm dev`。
+- 自动保存的等待时间也计入预览延迟。按 `⌘S` 或 `Ctrl+S` 可立即保存。若希望更快看到更新，可在 VS Code 工作区设置中将 `files.autoSave` 设为 `afterDelay`，将 `files.autoSaveDelay` 设为 400 毫秒。
+
+### 构建
+
 静态构建与预览：
 
 ```bash

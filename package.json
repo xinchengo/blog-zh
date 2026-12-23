@@ -4,6 +4,7 @@
   "version": "4.1.6",
   "scripts": {
     "dev": "astro dev",
+    "dev:md": "ASTRO_WRITING=1 astro dev",
     "dev:check": "astro check --watch & astro dev",
     "build": "astro-pure check && astro check && astro build",
     "preview": "astro preview",

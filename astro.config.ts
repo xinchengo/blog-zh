@@ -1,3 +1,4 @@
+import writing from './writing'
 import { rehypeHeadingIds, unified } from '@astrojs/markdown-remark'
 import mermaid from 'astro-mermaid'
 import AstroPureIntegration from 'astro-pure'
@@ -118,6 +119,7 @@ export default defineConfig({
 
   // [Integrations]
   integrations: [
+    process.env.ASTRO_WRITING === '1' && writing(),
     // Must come before astro-pure so mermaid code blocks are transformed
     // before other markdown processing.
     mermaid({ autoTheme: true, enableLog: false }),
