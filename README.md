@@ -68,6 +68,7 @@ pnpm pure new -f "文章标题"
 - `public/images/posts/`：文章图片
 - `public/javascripts/mathjax.js`：MathJax 配置
 - `src/pages/`：页面
+- [`docs/THEME_DIFFERENCES.md`](docs/THEME_DIFFERENCES.md)：与上游 Astro Pure 的功能差异清单（持续维护）
 
 ## 许可证
 
