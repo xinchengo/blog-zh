@@ -81,15 +81,6 @@ const socialImageURL = new URL(ogImage ? ogImage : config.socialCard, Astro.url)
 {/* MathJax */}
 <script is:inline src='/javascripts/mathjax.js'></script>
 <script is:inline defer src='https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg-nofont.js'></script>
-<script is:inline>
-  window.addEventListener('load', () => {
-    if (window.MathJax && MathJax.startup && MathJax.startup.promise) {
-      MathJax.startup.promise.then(() => {
-        if (window.__typesetMath) window.__typesetMath()
-      })
-    }
-  })
-</script>
 
 {/* Sitemap */}
 <link href='/sitemap-index.xml' rel='sitemap' />

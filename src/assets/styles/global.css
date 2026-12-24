@@ -91,6 +91,13 @@ mjx-container > svg {
   display: inline-block;
 }
 
+/* [Prose emphasis] 引用块整体斜体，中文 em 无法区分，改用着重号 */
+.prose :where(blockquote):not(:where([class~='not-prose'], [class~='not-prose'] *)) :where(em) {
+  font-style: normal;
+  -webkit-text-emphasis: filled dot;
+  text-emphasis: filled dot;
+}
+
 /* [Shiki basic] */
 .astro-code {
   margin-top: 0.5rem;

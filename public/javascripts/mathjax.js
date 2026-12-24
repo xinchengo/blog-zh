@@ -22,13 +22,6 @@ window.MathJax = {
   },
   output: {
     font: 'mathjax-fira',
+    mtextInheritFont: true,
   },
-};
-
-window.__typesetMath = () => {
-  if (!window.MathJax || !MathJax.startup || !MathJax.typesetPromise) return;
-  MathJax.startup.output.clearCache();
-  MathJax.typesetClear();
-  MathJax.texReset();
-  MathJax.typesetPromise();
 };

@@ -27,6 +27,22 @@ const {
   <head>
     <BaseHead {articleDate} {description} {ogImage} {title} />
     <ThemeProvider />
+    {/* astro-pure toggles the `.dark` class, but astro-mermaid's autoTheme
+        reads `data-theme`; mirror the class onto the attribute. */}
+    <script is:inline>
+      ;(() => {
+        const root = document.documentElement
+        const syncThemeAttr = () => {
+          root.setAttribute('data-theme', root.classList.contains('dark') ? 'dark' : 'light')
+        }
+        syncThemeAttr()
+        new MutationObserver(syncThemeAttr).observe(root, {
+          attributes: true,
+          attributeFilter: ['class']
+        })
+        document.addEventListener('astro:after-swap', syncThemeAttr)
+      })()
+    </script>
   </head>
 
   <body class='flex justify-center bg-background text-foreground' {...props}>

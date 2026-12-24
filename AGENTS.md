@@ -13,6 +13,7 @@
 - `worker/index.ts`：同源 Worker；`wrangler.jsonc`（生产 `blog-zh`）、`wrangler.staging.jsonc`（`blog-zh-ai-staging`，`the-llm-api` VPC Service，`deepseek-flash`）。
 - `scripts/`：`lib.mjs`、`ai-meta.mjs`、`ai-alt.mjs`、单测与浏览器脚本。
 - `AI_INTEGRATION.md`、`docs/AI_GO_LIVE.md`：集成说明与上线手册；更新功能/限制/run 号时同步。
+- `docs/THEME_DIFFERENCES.md`：与上游 astro-pure 的功能差异清单（AI、封面、字体、Math、Mermaid、写作预览、排版、部署等）；功能变更时同步更新。
 
 ## 安全红线
 
@@ -28,6 +29,7 @@
 - 不修改/推送 `main`，不强推；推送 `feat/astro-ai` 触发 `.forgejo/workflows/deploy-staging.yml`。
 - 保持中文 UI、astro-pure 主题样式变量、现有 DOM 选择器与 data 属性（见插件 AGENTS.md / README）。
 - 修改共享文件后与 `astro-pure-ai` 副本同步并 `diff -q`；站点特异文件（`content.config.ts`/`BlogPost.astro`/`index.astro`）仅在本仓库更新。
+- 新增/修改/移除与上游 astro-pure 有差异的功能（AI、封面、字体、Math、Mermaid、写作预览、排版、部署等）时，同步更新 `docs/THEME_DIFFERENCES.md`。
 - 构建验证：`npx --yes pnpm@10 build`（astro-pure check + astro check + astro build，需 0 error/0 warning；hints 可忽略）。
 - 单测（无 key，共 74 项：config 4 + worker 37 + client 23 + scripts 10）：
   ```bash

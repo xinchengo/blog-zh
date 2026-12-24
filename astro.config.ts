@@ -1,4 +1,6 @@
-import { rehypeHeadingIds } from '@astrojs/markdown-remark'
+import writing from './writing'
+import { rehypeHeadingIds, unified } from '@astrojs/markdown-remark'
+import mermaid from 'astro-mermaid'
 import AstroPureIntegration from 'astro-pure'
 import { defineConfig, fontProviders, svgoOptimizer } from 'astro/config'
 import remarkDirective from 'remark-directive'
@@ -67,18 +69,23 @@ export default defineConfig({
 
   // [Markdown]
   markdown: {
-    remarkPlugins: [remarkMath, remarkDirective, remarkPureAsides, remarkArithmatex],
-    rehypePlugins: [
-      rehypeHeadingIds,
-      [
-        rehypeAutolinkHeadings,
-        {
-          behavior: 'append',
-          properties: { className: ['anchor'] },
-          content: { type: 'text', value: '#' }
-        }
+    // astro-mermaid wraps this processor; keeping plugins here (instead of the
+    // legacy markdown.remarkPlugins/rehypePlugins arrays) avoids them being
+    // merged into the processor twice on Astro 6.4.
+    processor: unified({
+      remarkPlugins: [remarkMath, remarkDirective, remarkPureAsides, remarkArithmatex],
+      rehypePlugins: [
+        rehypeHeadingIds,
+        [
+          rehypeAutolinkHeadings,
+          {
+            behavior: 'append',
+            properties: { className: ['anchor'] },
+            content: { type: 'text', value: '#' }
+          }
+        ]
       ]
-    ],
+    }),
     // https://docs.astro.build/en/guides/markdown-content/
     shikiConfig: {
       themes: {
@@ -112,6 +119,10 @@ export default defineConfig({
 
   // [Integrations]
   integrations: [
+    process.env.ASTRO_WRITING === '1' && writing(),
+    // Must come before astro-pure so mermaid code blocks are transformed
+    // before other markdown processing.
+    mermaid({ autoTheme: true, enableLog: false }),
     // astro-pure will automatically add sitemap, mdx & unocss
     AstroPureIntegration(config)
   ],
