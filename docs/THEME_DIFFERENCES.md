@@ -89,7 +89,7 @@
 
 ## 8. 排版定制
 
-- **引用块内强调**：UnoCSS typography 预设把整个 blockquote 设为 italic（`site.config.ts` `blockquoteStyle: 'italic'`），中文无真斜体导致块内 `em` 不可辨。`src/assets/styles/global.css` 对 prose 引用块内 `em` 设 `font-style: normal` + `text-emphasis: filled dot`（着重号，字上方，颜色随 currentColor 自适应亮暗主题），块外 em 维持默认。
+- **引用块内强调**：UnoCSS typography 预设把整个 blockquote 设为 italic（`site.config.ts` `blockquoteStyle: 'italic'`），中文无真斜体导致块内 `em` 不可辨。`src/assets/styles/global.css` 对 prose 引用块内 `em` 加 `text-emphasis: filled dot` + `text-emphasis-position: under`（字下着重号，中文横排规范位置；保留斜体，颜色随 currentColor 自适应亮暗主题），块外 em 维持默认。
 - **主题色**：`src/assets/styles/app.css` 自定义 HSL 调色板（如 light primary `200 29% 45%`、dark primary `195 95% 85%`）。
 
 ## 9. LLM 发现端点（上游无）
