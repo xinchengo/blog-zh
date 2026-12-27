@@ -48,3 +48,4 @@ bunfig.toml
 
 # AI script cache
 .ai-cache/
+.qoder
