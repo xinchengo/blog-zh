@@ -77,8 +77,8 @@
 
 `pnpm dev:md`（`ASTRO_WRITING=1`）：
 
-- `writing.ts`：dev-only 集成，关闭 Vite 常规 HMR，注入 `writing-client.js`，md/mdx 保存后 120ms 提前 `refreshContent` flush，监听 `.astro/data-store.json` 触发 `writing:refresh` WS 事件。
-- `writing-client.js`：文章块增量替换，新公式重新 typeset MathJax，无需整页刷新。
+- `writing.ts`：dev-only 集成，关闭 Vite 常规 HMR，注入 `writing-client.js`，md/mdx 保存后 120ms 提前 `refreshContent` flush，监听 `.astro/data-store.json` 的 `change`/`add` 触发 `writing:refresh` WS 事件。
+- `writing-client.js`：非公式区段增量替换；变更涉及 `\label`/`\tag`/`\eqref`/`\ref` 时用最新 SSR 全量重建公式状态（`typesetClear` + `texReset`），否则只 typeset 新增内容，MathJax 出错时回退全量重建，无需整页刷新。
 - frontmatter/目录/交互组件变更仍需手动刷新（见 README）。
 
 ## 7. Markdown 扩展

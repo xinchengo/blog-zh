@@ -1,5 +1,5 @@
-import type { AstroIntegration } from 'astro'
 import { readFileSync } from 'node:fs'
+import type { AstroIntegration } from 'astro'
 
 export default function writing(): AstroIntegration {
   return {
@@ -20,6 +20,10 @@ export default function writing(): AstroIntegration {
       'astro:server:setup'({ server, refreshContent, logger }) {
         let timer: ReturnType<typeof setTimeout> | undefined
         server.httpServer?.once('close', () => clearTimeout(timer))
+        const triggerRefresh = (file: string) => {
+          if (file.replace(/\\/g, '/').endsWith('/.astro/data-store.json'))
+            server.ws.send('writing:refresh', {})
+        }
         server.watcher.on('change', (file) => {
           if (refreshContent && /\/src\/content\/blog\/.*\.mdx?$/.test(file)) {
             clearTimeout(timer)
@@ -32,9 +36,9 @@ export default function writing(): AstroIntegration {
               )
             }, 120)
           }
-          if (file.endsWith('/.astro/data-store.json'))
-            server.ws.send('writing:refresh', {})
+          triggerRefresh(file)
         })
+        server.watcher.on('add', triggerRefresh)
       }
     }
   }
