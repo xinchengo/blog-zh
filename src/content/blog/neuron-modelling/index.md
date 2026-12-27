@@ -2,7 +2,7 @@
 title: "神经元建模"
 description: "为了做神经图谱高性能计算方面的文献调研，需要了解一些神经元动力学（Neuronal Dynamics）的基础知识。"
 publishDate: 2026-12-14
-updatedDate: 2026-12-25
+updatedDate: 2026-12-27
 category: activities
 tags:
   - "activities"
@@ -218,7 +218,7 @@ Hodgkin 与 Huxley 利用了该方程，用河豚毒素（tetrodotoxin, TTX）�
 
 ### 突触模型
 
-（拓展的）Hodgkin-Huxley 模型仅涵盖了*电压*激活的离子通道和*钙*激活的离子通道，而**突触**（synapse）则是*递质*（neurotransmitter）激活的离子通道；下面探讨突触的数学建模。
+（拓展的）Hodgkin-Huxley 模型仅涵盖了*电压*激活的离子通道和*钙*激活的离子通道，而**突触**（synapse）则是*递质*（neurotransmitter）激活的离子通道；下面探讨突触的数学建模，主要参考[原书 3.1 节](https://neuronaldynamics.epfl.ch/online/Ch3.S1.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s1/)）。
 
 - 从*作用效果*上，突触主要分为抑制性突触（inhibitory synapse）和兴奋性突触（excitatory synapse）；主要取决于突触反转电位；
 
@@ -226,7 +226,7 @@ Hodgkin 与 Huxley 利用了该方程，用河豚毒素（tetrodotoxin, TTX）�
 
   中枢神经系统中常见的兴奋型神经递质：谷氨酸（glutamate），但是受体多样，主要根据 NMPA/AMPA 等人工药物作为选择性激动剂（agonist）分类，能响应 NMDA（N-甲基-D-天冬氨酸，N-methyl-D-aspartate）的受体称为 NMDA 受体；在不响应 NMDA 的受体中，最主要的是 AMPA 受体（$\alpha$-氨基-3-羟基-5-甲基-4-异恶唑丙酸，$\alpha$-amino-3-hydroxy-5-methyl-4-isoxalone propionic acid）；其中前者的响应速度很快，后者的响应速度明显更慢。
 
-  这四种受体的响应曲线如下图。
+  这四种受体的响应曲线如[原书图 3.2](https://neuronaldynamics.epfl.ch/online/Ch3.S1.html#Ch3.F2)（[中文版](https://neuro.al7ex.top/part1/ch3/s1/#313-快速的突触动力学)）所示。
 
 - 从*作用机制*上，突触分为离子型（ionotropic）和代谢型（metabotropic）；前者的响应极快，而后者的响应相对缓慢，往往会使用更复杂的模型描述其开放状态。
 
@@ -238,7 +238,7 @@ g_{syn}(t) = \sum_f \bar{g}_\mathrm{syn} \left[1 - e^{-\frac{t-t^{(f)}}{T_\mathr
 \end{gather}
 $$
 
-式 $\eqref{eq3-2}$ 一般用来描述离子型突触，而 $\eqref{eq3-3}$ 一般用来描述代谢型突触。
+式 $\eqref{eq3-2}$ 一般用来描述离子型突触，而 $\eqref{eq3-3}$ 一般用来描述代谢型突触；对应[原书式 (3.2)](https://neuronaldynamics.epfl.ch/online/Ch3.S1.html#Ch3.E2) 与[式 (3.3)](https://neuronaldynamics.epfl.ch/online/Ch3.S1.html#Ch3.E3)（[中文版](https://neuro.al7ex.top/part1/ch3/s1/#313-快速的突触动力学)）。
 
 
 ![fig3-2](./fig3-2.png)
@@ -247,12 +247,14 @@ $$
 
 真实的神经元，其输入和输出部分是互相分离的：神经元的突触输入大多位于其树突树（dendritic tree）上，而动作电位是在胞体靠近轴突丘（axon hillock）的位置产生的。
 
-因此，这种电位的非均匀分布会额外诱发沿树突的*纵向*（longitudinal）电流，而不止是*横向*（transversal）电流，因此我们需要引入**电缆方程**。
+因此，这种电位的非均匀分布会额外诱发沿树突的*纵向*（longitudinal）电流，而不止是*横向*（transversal）电流，因此我们需要引入**电缆方程**。推导见[原书 3.2.1 节](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#321-电缆方程的推导)）。
 
 ![cabel-eq](fig3-5.png)
 
+（引自[原书图 3.5](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.F5)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#321-电缆方程的推导)）。）
 
-将树突分解为若干长度为 $\mathrm d x$ 的短圆柱段，利用 Ohm 定律可以建立方程：
+
+将树突分解为若干长度为 $\mathrm d x$ 的短圆柱段，利用 Ohm 定律可以建立方程（$i$ 的正方向*向左*）：
 
 $$
 u(t, x+\mathrm d x) - u(t, x) = R_\mathrm{L} i(t, x) \tag{3.9} \label{eq3-9}
@@ -261,7 +263,7 @@ $$
 其次，关于每个节点处电流守恒的 Kirchhoff 定律给出：
 
 $$
-i(t, x+\mathrm d x) - i(t, x) = C\frac{\partial}{\partial t}u(t, x) + \sum_{\mathrm{ion}}I_\mathrm{ion} - I_\mathrm{ext}(t, x) \tag{3.10} \label{eq3-10}
+\underbrace{i(t, x+\mathrm d x) - i(t, x)}_{\text{横向电流流入}} = C\frac{\partial}{\partial t}u(t, x) + \sum_{\mathrm{ion}}I_\mathrm{ion} - I_\mathrm{ext}(t, x) \tag{3.10} \label{eq3-10}
 $$
 
 而纵向电阻 $R_\mathrm{L}$，电容 $C$，离子电流 $I_\mathrm{ion}$ 和外部施加电流 $I_\mathrm{ext}$，可以用单位长度上的量表示：
@@ -276,12 +278,109 @@ $$
 \begin{gather}
 \begin{aligned}
 \frac{\partial}{\partial x}\,u(t,x) =r_{\mathrm{L}}\,i(t,x) \\
-\frac{\partial}{\partial x}\,i(t,x) =c\,\frac{\partial}{\partial t}\,u(t,x)+\sum_{ion}i_{ion}(t,x)-i_{\mathrm{ext}}(t,x)\,.
+\frac{\partial}{\partial x}\,i(t,x) =c\,\frac{\partial}{\partial t}\,u(t,x)+\sum_{\mathrm{ion}}i_{\mathrm{ion}}(t,x)-i_{\mathrm{ext}}(t,x)\,.
 \end{aligned}
 \tag{3.12a} \\
-\implies \frac{\partial^{2}}{\partial x^{2}}\,u(t,x)=c\,r_{\mathrm{L}}\,\frac{\partial}{\partial t}\,u(t,x)+r_{\mathrm{L}}\sum_{ion}i_{ion}(t,x)-r_{\mathrm{L}}\,i_{\mathrm{ext}}(t,x).
-\tag{3.13}
+\implies \frac{\partial^{2}}{\partial x^{2}}\,u(t,x)=c\,r_{\mathrm{L}}\,\frac{\partial}{\partial t}\,u(t,x)+r_{\mathrm{L}}\sum_{\mathrm{ion}}i_{\mathrm{ion}}(t,x)-r_{\mathrm{L}}\,i_{\mathrm{ext}}(t,x).
+\tag{3.13} \label{eq3-13}
 \end{gather}
 $$
 
-这个方程称为**一般电缆方程**（general cable equation）。
+这个方程称为**一般电缆方程**（general cable equation，[原书式 (3.13)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E13)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#321-电缆方程的推导)））。
+
+### 电缆方程的简化
+
+在假设树突无源（passive），即其各个离子通道的电导率不随时间变化（这是非常理想的假设），即，认为电流密度遵循 Ohm 定律（$g_l=\frac{1}{R_T}$ 称为泄漏电导，$E_l$ 称为泄漏反转电位）：
+
+$$
+\sum_\mathrm{ion} i_\mathrm{ion} (t, x) = g_l (u - E_l)
+$$
+
+引入两个概念（这两个概念在后续的区室模型和仿真很有用）：
+
+- 电紧张长度尺度（electrotonic length scale）$\lambda^2 = \frac{r_T}{r_L}$；跨膜电阻率和纵向电阻率之比；
+- 膜时间长度 $\tau = r_T c$；
+
+尝试用它们对 $\eqref{eq3-13}$ 进行简化，两边乘 $\lambda^2$：
+
+$$
+\lambda^2 \frac{\partial^2}{\partial x^2} u(t, x)= \tau \frac{\partial}{\partial t}u(t, x) + [u(t, x) - E_l] - r_T i_\mathrm{ext}(t, x)
+$$
+
+考虑做坐标变换：
+
+$$
+\begin{gather}
+  x \to \hat x = \frac{x}{\lambda},\quad t \to \hat t = \frac{t}{\tau} \\
+  i \to \hat i = \sqrt{r_Tr_L}i,\quad i_\mathrm{ext} \to \hat i_\mathrm{ext} = r_T i_\mathrm{ext}, \quad u \to \hat u = u - E_l\\
+  \implies \frac{\partial}{\partial t} u(t, x) = \frac{\partial^2}{\partial x^2} u(t, x) - u(t, x) + i_\mathrm{ext}(t, x) \tag{3.17} \label{eq3-17}
+\end{gather}
+$$
+
+$\eqref{eq3-17}$ 省略了帽子符号，是*无源树突*的**电缆方程**的无量纲形式（[原书式 (3.17)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E17)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#321-电缆方程的推导)））：
+
+- 第一项称为扩散项（diffusion term），当 $u(t, x)$ 是关于 $x$ 的凸函数时该项为正；即若 $x$ 周围的电压更高，$x$ 处会被往上拉；
+- 第二项为衰减项让 $u$ 按指数规律衰减到 $0$；
+- 第三项为源项（source term），充当非齐次项；
+
+### 无源电缆的 Green 函数
+
+线性偏微分方程 $\eqref{eq3-17}$ 的解可以形成一个卷积形式（详见[原书 3.2.2 节](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#322-无源电缆的格林函数)））：
+
+$$
+u(t, x) = \int_{-\infty}^t \mathrm d\,t^\prime \int_{-\infty}^\infty \mathrm d\,x^\prime G_\infty (t - t^\prime, x - x^\prime)i_\mathrm{ext}(t^\prime, x^\prime)
+$$
+
+其中 $G_\infty$ 为 Green 函数（[原书式 (3.22)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E22)），定义为在 $t=0, x=0$ 注入一个短电流脉冲 $\delta(t, x)$ 产生的反应：
+
+$$
+u(t, x) = \frac{\Theta(t)}{\sqrt{4\pi t}} \exp\left[-t-\frac{x^2}{4t}\right] \equiv G_\infty(t, x) \tag{3.22} \label{eq3-22}
+$$
+
+考虑**稳态**的特殊情况 $i_{\mathrm{ext}}(t,x)=\delta(x)$，代入 $\eqref{eq3-22}$ 并积分可以得到：
+
+$$
+u(t, x) = \frac{1}{2} e^{-|x|}
+$$
+
+这个稳态解可以给我们一种理解电紧张长度尺度的一种方式：膜电位衰减到 $e^{-1}$  所对应的距离（见[原书图 3.6](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.F6)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#322-无源电缆的格林函数)））。
+
+
+![fig3-6](fig3-6.png)
+
+### 非线性电缆方程
+
+本节两类扩展见[原书 3.2.3 节](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s2/#323-电缆方程的非线性扩展)）。
+
+*复杂离子通道*的电缆方程，由 Hodgkin-Huxley 模型，离子通道的三个门控变量 $m, h, n$ 受常微分方程支配；即，通过某个通道的电流可能依赖于膜电位的时间进程，我们用 $i_\mathrm{ion}[u](t, x)$ 来描述这种泛函依赖关系（[原书式 (3.34)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E34)）：
+
+$$
+\frac{\partial}{\partial t} u(t, x) = \frac{\partial^2}{\partial x^2}u(t, x) - u(t, x) - i_\mathrm{ion}[u](t, x) + i_\mathrm{ext}(t, x)
+$$
+
+*突触输入*的电缆方程，用 $-i_\mathrm{syn}(t, x)=-g_\mathrm{syn}(t, x)[u(t, x) - E_\mathrm{syn}]$ 代替电流项，而 $g_\mathrm{syn}$ 本身又可以用微分方程进行刻画（下面看成简单的指数衰减，[原书式 (3.35)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E35)、[式 (3.36)](https://neuronaldynamics.epfl.ch/online/Ch3.S2.html#Ch3.E36)）：
+
+$$
+\begin{gather}
+\frac{\partial}{\partial t} u(t, x) = \frac{\partial^2}{\partial x^2}u(t, x) - u(t, x) - g_\mathrm{syn}(t, x)[u(t, x) - E_\mathrm{syn}] \\
+\frac{\partial}{\partial t}g_\mathrm{syn}(t, x) - \tau_\mathrm{syn}^{-1}g_\mathrm{syn}(t, x)=S(t, x)
+\end{gather}
+$$
+
+### 轴突
+
+$$
+c\,r_{L}\frac{\partial}{\partial t}\,u(t,x)=\frac{\partial^{2}}{\partial x^{2}}\,u(t,x)-r_{L}(u(t,x)-E_{l})-r_{L}i_{\mathrm{ion}}[u](t,x)
+\tag{3.37}
+$$
+
+轴突同样适用电缆方程（[原书 3.3 节](https://neuronaldynamics.epfl.ch/online/Ch3.S3.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s3/)），[原书式 (3.37)](https://neuronaldynamics.epfl.ch/online/Ch3.S3.html#Ch3.E37)）；但是需要考虑有**髓鞘**（myelin sheath）的情况；髓鞘是（一般在）脊椎动物的神经元中存在的一种结构（果蝇神经元中是不存在，髓鞘主要使膜电容 $C$ 减小，并使电阻 $R_T$ 增大到至多 300 倍；
+
+有髓鞘轴突仅在被称为 Ranvier 结（node of Ranvier）的特定区段上才具有 Na⁺ 通道和 K⁺ 通道。这些 Ranvier 结只占轴突长度的 $0.2\%$；我们假设离子只在 Ranvier 结处进出，并将 Ranvier 结看作一个点，可以得到方程（[原书式 (3.42)](https://neuronaldynamics.epfl.ch/online/Ch3.S3.html#Ch3.E42)，[中文版](https://neuro.al7ex.top/part1/ch3/s3/#332-有髓鞘轴突)）：
+
+$$
+C\frac{{\text{d}}u_{n}}{{\text{d}}t}=\frac{1}{L\,r_{L}}(u_{n+1}(t)-2u_{n}(t)+u_{n-1}(t))-\sum_{\mathrm{ion}}I_{\mathrm{ion},n}(t)
+\tag{3.42}
+$$
+
+轴突方程可以加以简化，研究信号在轴突上的传播速率，如[原书 3.3 节](https://neuronaldynamics.epfl.ch/online/Ch3.S3.html)（[中文版](https://neuro.al7ex.top/part1/ch3/s3/)）。
